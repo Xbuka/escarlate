@@ -1,5 +1,8 @@
 # escarlate
 
+> "Permita a teu humilde servo lhe dar um conselho?"
+> — Griô, *A Arma Escarlate*
+
 Agent runtime and orchestration in Elixir.
 
 Book 1 of *A Arma Escarlate* by Renata Ventura. Hugo discovers he is a
