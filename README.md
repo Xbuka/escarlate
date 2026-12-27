@@ -1,5 +1,7 @@
 # escarlate
 
+![escarlate logo](logo.jpg)
+
 > "Permita a teu humilde servo lhe dar um conselho?"
 > — Griô, *A Arma Escarlate*
 
