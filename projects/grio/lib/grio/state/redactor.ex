@@ -103,20 +103,29 @@ defmodule Grio.State.Redactor do
 
       _ ->
         data_ml_path = Grio.State.Path.data_ml_dir()
-        python = Path.join(data_ml_path, ".venv/bin/python")
+        python = System.find_executable("python3") || System.find_executable("python")
         uv = System.find_executable("uv")
 
         cond do
           uv != nil and File.dir?(data_ml_path) ->
             [uv, "run", "--project", data_ml_path, "hkit-redact", "--jsonl"]
 
-          File.exists?(python) ->
-            [python, "-m", "hkit_data.redact_cli", "--jsonl"]
+          File.exists?(python_path = Path.join(data_ml_path, ".venv/bin/python")) ->
+            [python_path, "-m", "hkit_data.redact_cli", "--jsonl"]
 
           true ->
             case System.find_executable("hkit-redact") do
-              nil -> ["hkit-redact", "--jsonl"]
-              path -> [path, "--jsonl"]
+              nil ->
+                vendored = Path.join(File.cwd!(), "priv/redact.py")
+
+                if File.exists?(vendored) and python != nil do
+                  [python, vendored, "--jsonl"]
+                else
+                  ["hkit-redact", "--jsonl"]
+                end
+
+              path ->
+                [path, "--jsonl"]
             end
         end
     end
