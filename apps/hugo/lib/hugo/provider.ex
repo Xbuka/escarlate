@@ -119,8 +119,7 @@ defmodule Hugo.Provider do
             {:error, Hugo.Secrets.redact(msg, key)}
 
           _ ->
-            {:error,
-             Hugo.Secrets.redact("unexpected response format: #{inspect(response)}", key)}
+            {:error, Hugo.Secrets.redact("unexpected response format: #{inspect(response)}", key)}
         end
     end
   end
