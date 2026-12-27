@@ -5,29 +5,29 @@
 erlang = "29.2"
 elixir = "1.20.5-otp-29"
 
-[tasks."cavaco:deps"]
-description = "Fetch Elixir dependencies for cavaco app"
-dir = "apps/cavaco"
+[tasks."hugo:deps"]
+description = "Fetch Elixir dependencies for hugo app"
+dir = "apps/hugo"
 run = "mix deps.get"
 
-[tasks."cavaco:format"]
-description = "Check Elixir formatting for cavaco app"
-dir = "apps/cavaco"
+[tasks."hugo:format"]
+description = "Check Elixir formatting for hugo app"
+dir = "apps/hugo"
 run = "mix format --check-formatted"
 
-[tasks."cavaco:compile"]
-description = "Compile cavaco app with warnings as errors"
-dir = "apps/cavaco"
+[tasks."hugo:compile"]
+description = "Compile hugo app with warnings as errors"
+dir = "apps/hugo"
 run = "mix compile --warnings-as-errors"
 
-[tasks."cavaco:test"]
-description = "Run cavaco app tests"
-dir = "apps/cavaco"
+[tasks."hugo:test"]
+description = "Run hugo app tests"
+dir = "apps/hugo"
 run = "mix test"
 
-[tasks."cavaco:check"]
-description = "Full cavaco app check (deps, format, compile, test)"
-dir = "apps/cavaco"
+[tasks."hugo:check"]
+description = "Full hugo app check (deps, format, compile, test)"
+dir = "apps/hugo"
 run = [
   "mix deps.get",
   "mix format --check-formatted",
@@ -35,29 +35,29 @@ run = [
   "mix test",
 ]
 
-[tasks."workshop:deps"]
-description = "Fetch Elixir dependencies for workshop app"
-dir = "projects/orchestrator"
+[tasks."grio:deps"]
+description = "Fetch Elixir dependencies for grio app"
+dir = "projects/grio"
 run = "mix deps.get"
 
-[tasks."workshop:format"]
-description = "Check Elixir formatting for workshop app"
-dir = "projects/orchestrator"
+[tasks."grio:format"]
+description = "Check Elixir formatting for grio app"
+dir = "projects/grio"
 run = "mix format --check-formatted"
 
-[tasks."workshop:compile"]
-description = "Compile workshop app with warnings as errors"
-dir = "projects/orchestrator"
+[tasks."grio:compile"]
+description = "Compile grio app with warnings as errors"
+dir = "projects/grio"
 run = "mix compile --warnings-as-errors"
 
-[tasks."workshop:test"]
-description = "Run workshop app tests"
-dir = "projects/orchestrator"
+[tasks."grio:test"]
+description = "Run grio app tests"
+dir = "projects/grio"
 run = "mix test"
 
-[tasks."workshop:check"]
-description = "Full workshop app check (deps, format, compile, test)"
-dir = "projects/orchestrator"
+[tasks."grio:check"]
+description = "Full grio app check (deps, format, compile, test)"
+dir = "projects/grio"
 run = [
   "mix deps.get",
   "mix format --check-formatted",
@@ -67,4 +67,4 @@ run = [
 
 [tasks.check-all]
 description = "Full check for both apps"
-depends = ["cavaco:check", "workshop:check"]
+depends = ["hugo:check", "grio:check"]

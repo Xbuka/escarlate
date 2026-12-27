@@ -25,6 +25,6 @@ jobs:
       - name: Setup mise
         uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01
       - name: Check cavaco
-        run: mise run cavaco:check
+        run: mise run hugo:check
       - name: Check workshop
-        run: mise run workshop:check
+        run: mise run grio:check
