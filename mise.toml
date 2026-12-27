@@ -1,0 +1,70 @@
+# escarlate — agent runtime and orchestration (Elixir)
+# mise task runner.
+
+[tools]
+erlang = "29.2"
+elixir = "1.20.5-otp-29"
+
+[tasks."cavaco:deps"]
+description = "Fetch Elixir dependencies for cavaco app"
+dir = "apps/cavaco"
+run = "mix deps.get"
+
+[tasks."cavaco:format"]
+description = "Check Elixir formatting for cavaco app"
+dir = "apps/cavaco"
+run = "mix format --check-formatted"
+
+[tasks."cavaco:compile"]
+description = "Compile cavaco app with warnings as errors"
+dir = "apps/cavaco"
+run = "mix compile --warnings-as-errors"
+
+[tasks."cavaco:test"]
+description = "Run cavaco app tests"
+dir = "apps/cavaco"
+run = "mix test"
+
+[tasks."cavaco:check"]
+description = "Full cavaco app check (deps, format, compile, test)"
+dir = "apps/cavaco"
+run = [
+  "mix deps.get",
+  "mix format --check-formatted",
+  "mix compile --warnings-as-errors",
+  "mix test",
+]
+
+[tasks."workshop:deps"]
+description = "Fetch Elixir dependencies for workshop app"
+dir = "projects/orchestrator"
+run = "mix deps.get"
+
+[tasks."workshop:format"]
+description = "Check Elixir formatting for workshop app"
+dir = "projects/orchestrator"
+run = "mix format --check-formatted"
+
+[tasks."workshop:compile"]
+description = "Compile workshop app with warnings as errors"
+dir = "projects/orchestrator"
+run = "mix compile --warnings-as-errors"
+
+[tasks."workshop:test"]
+description = "Run workshop app tests"
+dir = "projects/orchestrator"
+run = "mix test"
+
+[tasks."workshop:check"]
+description = "Full workshop app check (deps, format, compile, test)"
+dir = "projects/orchestrator"
+run = [
+  "mix deps.get",
+  "mix format --check-formatted",
+  "mix compile --warnings-as-errors",
+  "mix test",
+]
+
+[tasks.check-all]
+description = "Full check for both apps"
+depends = ["cavaco:check", "workshop:check"]
