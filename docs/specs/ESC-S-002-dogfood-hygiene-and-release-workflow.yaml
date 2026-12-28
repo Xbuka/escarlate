@@ -5,7 +5,7 @@ app: grio
 milestone: ESC-M-ALPHA
 title: Dogfood Hygiene, Path Preflight & Release Workflow
 why: Surface the muontrap space-in-path constraint uncovered during alpha dogfood via a clear preflight task, add gitleaks config, and add the tag-triggered Elixir release workflow.
-delivery: draft
+delivery: verified
 risk_class: low
 owner_only: false
 depends_on:

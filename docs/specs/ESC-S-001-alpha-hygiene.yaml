@@ -4,7 +4,7 @@ repo: escarlate
 milestone: ESC-M-ALPHA
 title: Alpha Hygiene & Baseline Elixir Verification
 why: Stop tracking SQLite runtime state inside git and confirm both hugo and grio build and pass tests cleanly before v0.3 work.
-delivery: draft
+delivery: verified
 risk_class: low
 owner_only: false
 depends_on: []
