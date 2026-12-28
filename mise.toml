@@ -65,12 +65,25 @@ run = [
   "mix test",
 ]
 
+[tasks."grio:check-nospace"]
+description = "Run full grio check in a space-free temp staging directory (workaround for muontrap/elixir_make)"
+run = '''
+STAGE="$(mktemp -d "${TMPDIR:-/tmp}/escarlate-nospace.XXXXXX")"
+trap 'rm -rf "$STAGE"' EXIT
+tar --exclude='./.storage' --exclude='./_build' --exclude='./deps' \
+  --exclude='./apps/hugo/_build' --exclude='./apps/hugo/deps' \
+  --exclude='./projects/grio/_build' --exclude='./projects/grio/deps' \
+  -cf - . | tar -xf - -C "$STAGE"
+(cd "$STAGE/projects/grio" && mix deps.get && mix format --check-formatted && mix compile --warnings-as-errors && mix test)
+'''
+
 [tasks.preflight]
 description = "Warn if working directory path contains spaces (muontrap/elixir_make constraint)"
 run = '''
 case "$PWD" in
   *" "*)
     echo "WARNING: PWD contains spaces ($PWD); projects/grio muontrap native build requires a space-free path." >&2
+    echo "Use 'mise run grio:check-nospace' or see docs/adr/ADR-ESC-001-muontrap-path-constraint.md." >&2
     exit 1
     ;;
   *)

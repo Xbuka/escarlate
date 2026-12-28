@@ -1,0 +1,38 @@
+schema_version: task/1
+id: ESC-T-003-01
+spec: ESC-S-003
+milestone: ESC-M-BETA
+repo: escarlate
+title: Add ADR-ESC-001, grio:check-nospace task, and offline-safe plan_test.exs
+objective: Document muontrap space-in-path constraint, add temp-staging mise task, guard IntegrationTest on authenticated origin, add offline public-repo PlanTest case, and add copilot-instructions.md.
+executor_hint: claude
+acs:
+  - AC-1
+  - AC-2
+  - AC-3
+anchors:
+  - path: docs/adr/ADR-ESC-001-muontrap-path-constraint.md
+    symbol: Decision
+    kind: section
+  - path: mise.toml
+    symbol: grio:check-nospace
+    kind: config_key
+  - path: projects/grio/test/grio/setup/plan_test.exs
+    symbol: Grio.Setup.PlanTest
+    kind: test
+touch:
+  - .github/copilot-instructions.md
+  - mise.toml
+  - docs/adr/ADR-ESC-001-muontrap-path-constraint.md
+  - docs/milestones/beta.yaml
+  - docs/specs/ESC-S-003-muontrap-constraint-and-plan-test.yaml
+  - docs/tasks/ESC-T-003-01.yaml
+  - projects/grio/test/grio/setup/plan_test.exs
+tests_frozen: []
+verify_commands:
+  - mise run hugo:check
+  - mise run grio:check-nospace
+  - gitleaks detect --no-git --source . --config .gitleaks.toml --no-banner --redact
+done_when: hugo:check and grio:check-nospace exit 0 cleanly, plan_test.exs handles missing origin safely, and gitleaks reports zero leaks.
+max_diff_lines: 300
+updated: "2026-12-28"
