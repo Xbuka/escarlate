@@ -65,6 +65,20 @@ run = [
   "mix test",
 ]
 
+[tasks.preflight]
+description = "Warn if working directory path contains spaces (muontrap/elixir_make constraint)"
+run = '''
+case "$PWD" in
+  *" "*)
+    echo "WARNING: PWD contains spaces ($PWD); projects/grio muontrap native build requires a space-free path." >&2
+    exit 1
+    ;;
+  *)
+    echo "OK preflight: path is space-free ($PWD)"
+    ;;
+esac
+'''
+
 [tasks.check-all]
 description = "Full check for both apps"
 depends = ["hugo:check", "grio:check"]

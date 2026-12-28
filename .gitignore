@@ -1,0 +1,6 @@
+.storage/
+_build/
+deps/
+.elixir_ls/
+erl_crash.dump
+.DS_Store

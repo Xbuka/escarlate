@@ -1,0 +1,13 @@
+# Reviewed synthetic canary strings in redaction and key-resolution unit tests.
+apps/hugo/test/hugo/provider_test.exs:generic-api-key:67
+apps/hugo/test/hugo/provider_test.exs:generic-api-key:96
+apps/hugo/test/hugo/provider_test.exs:generic-api-key:122
+apps/hugo/test/hugo/provider_test.exs:generic-api-key:143
+apps/hugo/test/hugo/provider_test.exs:generic-api-key:176
+apps/hugo/test/hugo/secrets_test.exs:generic-api-key:95
+apps/hugo/test/hugo/secrets_test.exs:generic-api-key:144
+projects/grio/test/grio/agent_secrets_test.exs:generic-api-key:7
+projects/grio/test/grio/state/redactor_test.exs:generic-api-key:24
+projects/grio/test/grio/state/redactor_test.exs:generic-api-key:67
+projects/grio/test/grio/state/redactor_test.exs:generic-api-key:95
+projects/grio/test/grio/state/redactor_test.exs:generic-api-key:148

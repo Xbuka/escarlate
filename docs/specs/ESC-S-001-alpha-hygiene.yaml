@@ -1,0 +1,44 @@
+schema_version: spec/1
+id: ESC-S-001
+repo: escarlate
+milestone: ESC-M-ALPHA
+title: Alpha Hygiene & Baseline Elixir Verification
+why: Stop tracking SQLite runtime state inside git and confirm both hugo and grio build and pass tests cleanly before v0.3 work.
+delivery: draft
+risk_class: low
+owner_only: false
+depends_on: []
+in_scope:
+  - Add .gitignore ignoring .storage/, _build/, deps/, and .elixir_ls/
+  - Untrack .storage/orchestrator/state.db files via git rm --cached
+  - Verify mix format, compile --warnings-as-errors, and mix test pass in apps/hugo and projects/grio
+out_of_scope:
+  - New ACP runtime features or Plane 2 lease integration (v0.3)
+  - Deleting runtime-referenced local schemas/*.json
+anchors:
+  - path: .gitignore
+    symbol: ignore_rules
+    kind: file_new
+  - path: mise.toml
+    symbol: check-all
+    kind: config_key
+verify_layers:
+  - unit
+  - security
+  - ci
+acs:
+  - id: AC-1
+    layer: security
+    statement: Zero .storage files remain tracked in git
+    oracle: git ls-files .storage prints empty output
+    recipe: git ls-files .storage
+    threshold: "== 0"
+  - id: AC-2
+    layer: unit
+    statement: Both hugo and grio pass format, compile, and test checks
+    oracle: exit code 0 in apps/hugo and projects/grio
+    recipe: mise run check-all
+    threshold: "100% pass"
+tasks:
+  - ESC-T-001-01
+updated: "2026-12-28"
