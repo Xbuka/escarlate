@@ -1,0 +1,29 @@
+schema_version: task/1
+id: ESC-T-002-01
+spec: ESC-S-002
+milestone: ESC-M-ALPHA
+repo: escarlate
+title: Add preflight path check, gitleaks config & release.yml
+objective: Add a preflight task to escarlate/mise.toml warning when PWD contains spaces, add .gitleaks.toml, and create .github/workflows/release.yml.
+executor_hint: local
+acs:
+  - AC-1
+  - AC-2
+anchors:
+  - path: mise.toml
+    symbol: preflight
+    kind: config_key
+  - path: .github/workflows/release.yml
+    symbol: release
+    kind: file_new
+touch:
+  - mise.toml
+  - .gitleaks.toml
+  - .github/workflows/release.yml
+tests_frozen: []
+verify_commands:
+  - actionlint .github/workflows/release.yml
+  - gitleaks detect --no-git --source . --no-banner
+done_when: actionlint reports 0 errors and gitleaks reports 0 leaks.
+max_diff_lines: 180
+updated: "2026-12-28"

@@ -1,0 +1,42 @@
+schema_version: milestone/1
+id: ESC-M-ALPHA
+version: alpha
+kind: capacity
+repo: escarlate
+scope: repo
+parent_milestone: QUI-M-ALPHA
+title: Clean Elixir Baseline (hugo & grio)
+objective: Add .gitignore, untrack .storage/orchestrator/state.db files from git, and confirm both hugo and grio Mix suites pass cleanly ahead of v0.3.
+depends_on: []
+in_scope:
+  - Add .gitignore ignoring .storage/, _build/, deps/, .elixir_ls/
+  - Untrack .storage/orchestrator/state.db files via git rm --cached
+  - Verify mix format, compile warnings-as-errors, and mix test pass on both apps/hugo and projects/grio
+out_of_scope:
+  - New ACP runtime features or Plane 2 lease integration (v0.3)
+  - Deleting runtime-referenced local schemas/*.json before beta deduplication
+exit_criteria:
+  - id: EC-1
+    statement: Zero .storage files are tracked in git
+    metric: tracked_storage_files
+    threshold: "== 0"
+    proof: git ls-files .storage returns empty
+  - id: EC-2
+    statement: Both Elixir apps compile and pass existing tests cleanly
+    metric: mix_suite_pass_rate
+    threshold: "100%"
+    proof: mix format, compile --warnings-as-errors, and mix test in apps/hugo and projects/grio
+nfr_tradeoffs:
+  improves:
+    - Clean repo hygiene and strict open-closed boundaries
+  degrades:
+    - No new ACP capabilities during alpha
+  mitigation: Keep focus on quilombo and chapeleira dogfood first.
+specs:
+  - ESC-S-001
+  - ESC-S-002
+status: active
+related:
+  - docs/intent.md
+  - docs/vision/VISION.md
+updated: "2026-12-28"

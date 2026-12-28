@@ -1,0 +1,46 @@
+schema_version: spec/1
+id: ESC-S-002
+repo: escarlate
+app: grio
+milestone: ESC-M-ALPHA
+title: Dogfood Hygiene, Path Preflight & Release Workflow
+why: Surface the muontrap space-in-path constraint uncovered during alpha dogfood via a clear preflight task, add gitleaks config, and add the tag-triggered Elixir release workflow.
+delivery: draft
+risk_class: low
+owner_only: false
+depends_on:
+  - ESC-S-001
+in_scope:
+  - Add preflight task in mise.toml warning when PWD contains spaces (muontrap elixir_make constraint)
+  - Add .gitleaks.toml covering secrets and homelab rules with _build and deps allowlists
+  - Add .github/workflows/release.yml packaging Elixir release artifact, SHA256SUMS, and GitHub Release on v* tags
+out_of_scope:
+  - Replacing muontrap or changing ACP runtime logic (scheduled for v0.3)
+  - Publishing tags or releases before merge to main
+anchors:
+  - path: mise.toml
+    symbol: preflight
+    kind: config_key
+  - path: .github/workflows/release.yml
+    symbol: release
+    kind: file_new
+verify_layers:
+  - unit
+  - security
+  - ci
+acs:
+  - id: AC-1
+    layer: ci
+    statement: mise.toml exposes a preflight task warning when PWD contains spaces and release.yml passes actionlint
+    oracle: actionlint exits 0 and preflight task exists
+    recipe: actionlint .github/workflows/release.yml
+    threshold: "0 errors"
+  - id: AC-2
+    layer: security
+    statement: gitleaks reports zero leaks across the escarlate working tree
+    oracle: gitleaks exits 0
+    recipe: gitleaks detect --no-git --source . --no-banner
+    threshold: "0 leaks"
+tasks:
+  - ESC-T-002-01
+updated: "2026-12-28"

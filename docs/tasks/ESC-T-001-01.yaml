@@ -1,0 +1,26 @@
+schema_version: task/1
+id: ESC-T-001-01
+spec: ESC-S-001
+milestone: ESC-M-ALPHA
+repo: escarlate
+title: Add .gitignore, Untrack .storage & Run Mix Suites
+objective: Ignore runtime directories, untrack .storage/orchestrator/state.db files from git index, and verify format/compile/tests pass on hugo and grio.
+executor_hint: local
+acs:
+  - AC-1
+  - AC-2
+anchors:
+  - path: .gitignore
+    symbol: ignore_rules
+    kind: file_new
+  - path: mise.toml
+    symbol: check-all
+    kind: config_key
+touch:
+  - .gitignore
+tests_frozen: []
+verify_commands:
+  - mise run check-all
+done_when: git ls-files .storage is empty and both Elixir apps pass format, compile, and tests.
+max_diff_lines: 40
+updated: "2026-12-28"
