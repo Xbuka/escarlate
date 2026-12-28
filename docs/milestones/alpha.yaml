@@ -35,7 +35,7 @@ nfr_tradeoffs:
 specs:
   - ESC-S-001
   - ESC-S-002
-status: active
+status: done
 related:
   - docs/intent.md
   - docs/vision/VISION.md
