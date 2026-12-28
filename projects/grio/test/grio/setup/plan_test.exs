@@ -208,6 +208,32 @@ defmodule Grio.Setup.PlanTest do
   end
 
   # SPEC-H64:AC-6
+  test "plan: public Boiuna repo builds deterministic text and JSON output" do
+    i = %{
+      remote: "git@github.com:Xbuka/escarlate.git",
+      default_branch: "main",
+      visibility: :public,
+      plan_capabilities: %{
+        branch_protection: :available,
+        rulesets: :available,
+        merge_queue: :unavailable_on_plan
+      },
+      existing_workflows: [".github/workflows/ci.yml", ".github/workflows/release.yml"],
+      mise_tasks: ["hugo:check", "grio:check-nospace"],
+      bun_scripts: [],
+      harness_yaml_present: false,
+      secret_names: []
+    }
+
+    p = Plan.build(i)
+    assert p.auto_merge == :disabled
+    assert p.branch_protection == :available
+    assert p.rulesets == :available
+    assert is_binary(Plan.format_text(p))
+    assert JSON.encode!(p) |> JSON.decode!() |> Map.get("auto_merge") == "disabled"
+  end
+
+  # SPEC-H64:AC-6
   test "verify: no drift when inspection unchanged" do
     i = %{
       remote: "git@github.com:owner/repo.git",
@@ -235,13 +261,16 @@ defmodule Grio.Setup.IntegrationTest do
   use ExUnit.Case
 
   setup do
-    # Skip if gh auth is not available
-    case System.cmd("gh", ["auth", "status"], stderr_to_stdout: true) do
-      {_, 0} ->
-        :ok
-
+    with {_, 0} <- System.cmd("gh", ["auth", "status"], stderr_to_stdout: true),
+         {_, 0} <- System.cmd("git", ["remote", "get-url", "origin"], stderr_to_stdout: true),
+         {_, 0} <-
+           System.cmd("git", ["ls-remote", "--exit-code", "--symref", "origin", "HEAD"],
+             stderr_to_stdout: true
+           ) do
+      :ok
+    else
       _ ->
-        {:skip, "gh auth not available, skipping integration test"}
+        {:skip, "authenticated origin remote not available, skipping integration test"}
     end
   end
 

@@ -1,0 +1,43 @@
+schema_version: milestone/1
+id: ESC-M-BETA
+version: beta
+kind: capacity
+repo: escarlate
+scope: repo
+parent_milestone: LAG-M-BETA
+title: muontrap Space-in-Path Workaround & Offline-Safe Plan Tests
+objective: Document the empirical muontrap/elixir_make space-in-path constraint, provide a reliable space-free staging check task, and make plan_test.exs runnable without an authenticated origin remote.
+depends_on:
+  - ESC-M-ALPHA
+in_scope:
+  - ADR-ESC-001 documenting empirical muontrap symlink test and alternatives
+  - mise run grio:check-nospace staging task and updated preflight guidance
+  - Safe skip guard and offline unit coverage in Grio.Setup.PlanTest
+  - Repo-tailored .github/copilot-instructions.md aligned with lago REVIEW.md
+out_of_scope:
+  - Replacing muontrap or adding full ACP orchestration loops (v0.3)
+  - Coupling apps/hugo to chapeleira or grio
+exit_criteria:
+  - id: EC-1
+    statement: muontrap space-in-path constraint is documented with a verified space-free check task
+    metric: grio_check_nospace_pass
+    threshold: "100%"
+    proof: mise run grio:check-nospace exits 0
+  - id: EC-2
+    statement: plan_test.exs passes cleanly without requiring an authenticated origin remote
+    metric: plan_test_offline_pass
+    threshold: "100%"
+    proof: mix test in space-free staging directory exits 0
+nfr_tradeoffs:
+  improves:
+    - Honest local verification on paths with spaces and offline/temp worktree test stability
+  degrades:
+    - Slight staging copy overhead when running grio:check-nospace locally
+  mitigation: CI runners use space-free paths and invoke mise run grio:check directly.
+specs:
+  - ESC-S-003
+status: done
+related:
+  - docs/intent.md
+  - docs/vision/VISION.md
+updated: "2026-12-28"

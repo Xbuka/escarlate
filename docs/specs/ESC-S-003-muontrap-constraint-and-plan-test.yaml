@@ -1,0 +1,59 @@
+schema_version: spec/1
+id: ESC-S-003
+repo: escarlate
+app: grio
+milestone: ESC-M-BETA
+title: Evaluate muontrap Space-in-Path Constraint and Offline-Safe Plan Tests
+why: Resolve local developer friction caused by muontrap/elixir_make failing on space-containing paths and prevent plan_test.exs from failing in temp worktrees without an authenticated origin remote.
+delivery: verified
+risk_class: low
+owner_only: false
+depends_on:
+  - ESC-S-002
+in_scope:
+  - Empirically verify symlink behavior and document decision in ADR-ESC-001
+  - Add mise run grio:check-nospace staging task and improve preflight message
+  - Skip Grio.Setup.IntegrationTest cleanly when origin remote is absent or unauthenticated
+  - Add offline public-repo unit test in Grio.Setup.PlanTest
+  - Add repo-tailored .github/copilot-instructions.md
+out_of_scope:
+  - Removing muontrap before v0.3
+  - Touching apps/hugo runtime code
+anchors:
+  - path: docs/adr/ADR-ESC-001-muontrap-path-constraint.md
+    symbol: Decision
+    kind: section
+  - path: mise.toml
+    symbol: grio:check-nospace
+    kind: config_key
+  - path: projects/grio/test/grio/setup/plan_test.exs
+    symbol: Grio.Setup.PlanTest
+    kind: test
+verify_layers:
+  - unit
+  - integration
+  - docs
+  - security
+  - schema
+acs:
+  - id: AC-1
+    layer: docs
+    statement: ADR-ESC-001 records empirical symlink failure, evaluated alternatives, and beta workaround
+    oracle: ADR exists with no local home paths or secrets
+    recipe: gitleaks detect --no-git --source . --config .gitleaks.toml --no-banner --redact
+    threshold: "0 leaks"
+  - id: AC-2
+    layer: integration
+    statement: mise run grio:check-nospace compiles grio with warnings-as-errors and passes mix test from a space-containing checkout
+    oracle: exit code 0 including plan_test.exs
+    recipe: mise run grio:check-nospace
+    threshold: "100% pass"
+  - id: AC-3
+    layer: unit
+    statement: Grio.Setup.PlanTest covers public Boiuna repo output offline and IntegrationTest skips cleanly without origin
+    oracle: mix test passes all PlanTest cases and hugo:check stays green
+    recipe: mise run hugo:check
+    threshold: "100% pass"
+tasks:
+  - ESC-T-003-01
+updated: "2026-12-28"
