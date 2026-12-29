@@ -33,6 +33,7 @@ nfr_tradeoffs:
 specs:
   - ESC-S-004
   - ESC-S-005
+  - ESC-S-006
 status: active
 related:
   - docs/intent.md
