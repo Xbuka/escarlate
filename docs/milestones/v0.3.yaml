@@ -1,0 +1,40 @@
+schema_version: milestone/1
+id: ESC-M-V0.3
+version: v0.3
+kind: improvement
+repo: escarlate
+scope: repo
+parent_milestone: LAG-M-V0.3
+title: Autonomous Agent Control Plane (hugo & grio)
+objective: Harden CI and baseline tests, connect open-closed hugo to capoeira loopback port 8011 and frontier APIs, add atomic Plane 2 lease claiming on Unix socket mode 0600, deliver 3-attempt escalating retries with 7-day needs-owner escalation and run_record/1 cost trail, and complete one human-merged autonomous ADLC cycle.
+depends_on:
+  - ESC-M-BETA
+in_scope:
+  - Upgrade CI and release workflows to Node-24 SHAs with adlc-check and clean baseline test hygiene
+  - Minimal open-closed apps/hugo consuming capoeira loopback port 8011 and frontier APIs (zero native self-learning)
+  - OTP server projects/grio on local Unix socket mode 0600 with SQLite WAL event log and OS sandbox
+  - Atomic Plane 2 lease claiming conforming to plane2_lease/1 (concurrency lock, owner, branch, TTL)
+  - Real 3-attempt escalating retry loop, async needs-owner escalation (7-day block rule), measured Judge, and run_record/1 cost trail
+out_of_scope:
+  - L4 fully unsupervised production merges (remains hard-disabled)
+  - Native self-learning or autoresearch inside apps/hugo
+exit_criteria:
+  - id: EC-1
+    statement: One real autonomous ADLC cycle ends in a human-merged PR with full run_record/1 cost trail
+    metric: autonomous_adlc_cycle_complete
+    threshold: ">= 1"
+    proof: merged PR URL with Option A PR Artifacts and cost receipt
+nfr_tradeoffs:
+  improves:
+    - Parallel fault-tolerant ACP execution with human judgment above the loop and zero-annotation CI
+  degrades:
+    - Operational complexity of OTP supervision, lease expiry, and escalated retries
+  mitigation: Keep hugo completely open-closed and isolate leases, retries, and escalations inside grio with kill switch.
+specs:
+  - ESC-S-004
+status: active
+related:
+  - docs/intent.md
+  - docs/vision/VISION.md
+  - docs/adr/ADR-ESC-001-muontrap-path-constraint.md
+updated: "2026-12-29"

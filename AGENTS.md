@@ -7,7 +7,8 @@
 - Preflight (space-free path check): `mise run preflight`
 - `hugo` full check: `mise run hugo:check` (`format`, `compile --warnings-as-errors`, `test`)
 - `grio` format: `(cd projects/grio && mix format --check-formatted)`
-- `grio` full check (requires space-free `$PWD`): `mise run grio:check`
+- `grio` full check (space-free `$PWD`): `mise run grio:check`
+- `grio` full check (space-containing `$PWD`, e.g. local checkouts): `mise run grio:check-nospace`
 - Secret scan: `gitleaks detect --no-git --source . --config .gitleaks.toml --no-banner --redact`
 
 ## Conventions & Guardrails
@@ -17,5 +18,4 @@
 - **2-mistake rule:** add a line here only after an agent repeats the same mistake twice.
 
 ## Things Agents Get Wrong
-- `projects/grio` depends on `muontrap` (`elixir_make`), which fails to compile inside paths containing spaces (like `Arma Escarlate`).
-- `test/grio/setup/plan_test.exs` requires an authenticated `origin` remote in local temp test runs (passes in GitHub Actions).
+- `projects/grio` depends on `muontrap` (`elixir_make`), which fails to compile inside paths containing spaces (like `Arma Escarlate`); run `mise run grio:check-nospace` locally.

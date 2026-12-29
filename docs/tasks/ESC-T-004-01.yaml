@@ -1,0 +1,48 @@
+schema_version: task/1
+id: ESC-T-004-01
+spec: ESC-S-004
+milestone: ESC-M-V0.3
+repo: escarlate
+title: Upgrade CI/release to Node-24 + adlc-check, fix FastCheck & test hygiene, refresh AGENTS.md
+objective: Deliver a clean, zero-warning, zero-annotation baseline for escarlate v0.3 Waves 1-4.
+executor_hint: claude
+acs:
+  - AC-1
+  - AC-2
+  - AC-3
+  - AC-4
+anchors:
+  - path: .github/workflows/ci.yml
+    symbol: adlc-check
+    kind: section
+  - path: projects/grio/lib/grio/harness/fast_check.ex
+    symbol: run_muontrap
+    kind: function
+  - path: apps/hugo/test/hugo/loop_test.exs
+    symbol: Hugo.LoopTest
+    kind: test
+touch:
+  - docs/milestones/v0.3.yaml
+  - docs/specs/ESC-S-004-v03-ci-node24-and-baseline-hygiene.yaml
+  - docs/tasks/ESC-T-004-01.yaml
+  - .github/workflows/ci.yml
+  - .github/workflows/release.yml
+  - projects/grio/lib/grio/harness/fast_check.ex
+  - projects/grio/test/grio/harness/fast_check_test.exs
+  - projects/grio/test/grio/channel/worktree_test.exs
+  - projects/grio/test/grio/state/event_log_test.exs
+  - apps/hugo/test/hugo/loop_test.exs
+  - apps/hugo/test/hugo/provider_test.exs
+  - apps/hugo/test/hugo/extensions_test.exs
+  - AGENTS.md
+  - apps/hugo/AGENTS.md
+  - projects/grio/AGENTS.md
+tests_frozen: []
+verify_commands:
+  - mise run hugo:check
+  - mise run grio:check-nospace
+  - mise x actionlint@1.7.12 -- actionlint .github/workflows/*.yml
+  - mise x gitleaks@8.28.0 -- gitleaks detect --no-git --source . --config .gitleaks.toml --no-banner --redact
+done_when: hugo:check passes with zero warnings, grio:check-nospace passes 100%, actionlint and gitleaks pass with zero errors.
+max_diff_lines: 750
+updated: "2026-12-29"
