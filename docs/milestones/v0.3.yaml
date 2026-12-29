@@ -32,6 +32,7 @@ nfr_tradeoffs:
   mitigation: Keep hugo completely open-closed and isolate leases, retries, and escalations inside grio with kill switch.
 specs:
   - ESC-S-004
+  - ESC-S-005
 status: active
 related:
   - docs/intent.md

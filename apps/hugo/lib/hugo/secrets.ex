@@ -1,50 +1,53 @@
 defmodule Hugo.Secrets do
   @moduledoc """
-  Runtime provider key resolution (P0-6).
+  Runtime provider key resolution.
 
   Keys are never copied to disk, never put into argv and never echoed in logs
-  or errors. Resolution order for a provider:
+  or errors. Resolution order for frontier providers:
 
-    1. environment — `OPENAI_API_KEY` (+ `OPENAI_API_BASE` when set);
+    1. environment — `OPENAI_API_KEY`;
     2. macOS Keychain — `security find-generic-password -s <service> -w`, read
        from the command's stdout only (the key never appears in argv). The
        command is injectable so tests never shell out to `security`;
-    3. the Pi auth file — `~/.pi/agent/auth.json` (read-only, top-level
-       providers with `%{"type" => ..., "key" => ...}`; OAuth entries without a
-       `key` are ignored);
+    3. the Pi auth file — `~/.pi/agent/auth.json` (read-only);
     4. the opencode auth file — `~/.local/share/opencode/auth.json`, when present.
 
-  Paths and the keychain command are read from the process dictionary so tests
-  can point at a temp HOME (`CAVACO_PI_AUTH_PATH`, `CAVACO_OPENCODE_AUTH_PATH`,
-  `CAVACO_KEYCHAIN_CMD`).
+  Environment and process-dictionary overrides prefer `HUGO_*` / `:hugo_*` and
+  fall back to legacy `CAVACO_*` / `:cavaco_*`.
 
-  The model prefix selects the provider (`nvidia/...` -> nvidia,
-  `openrouter/...` -> openrouter). The prefix is stripped from the model name
-  because the upstream APIs do not want it.
+  The model prefix selects the provider (`capoeira/...`, `nvidia/...`,
+  `openrouter/...`, `openai/...`, `local/...`). The prefix is stripped from the
+  model name because upstream APIs do not expect it.
 
-  `local/...` is a server on this machine (the llm-homelab `serve`). Its base
-  URL comes from `CAVACO_LOCAL_BASE_URL` (default `http://127.0.0.1:8000/v1`)
-  and must point at loopback; any other URL is refused with
-  `{:error, {:local_base_url_not_loopback, url}}`. No key store is read for it:
-  the key is the placeholder `local`.
+  `capoeira/...` is Boiuna's zero-marginal-cost local OpenAI-compatible engine
+  (`HUGO_CAPOEIRA_BASE_URL`, then `CAPOEIRA_BASE_URL`, default loopback port
+  8011). It never reads any API key store and returns `key: nil`,
+  `marginal_cost_usd: 0.0`. `local/...` remains supported for backward
+  compatibility (`HUGO_LOCAL_BASE_URL`, then `CAVACO_LOCAL_BASE_URL`, default
+  loopback port 8000, placeholder key `"local"`). Non-loopback URLs for either
+  fail closed with `{:error, {:local_base_url_not_loopback, url}}`.
   """
 
   @type provider :: atom() | String.t()
 
-  @known_providers ~w(nvidia openrouter opencode local)
+  @known_providers ~w(capoeira nvidia openrouter openai opencode local)
 
   @base_urls %{
     "nvidia" => "https://integrate.api.nvidia.com/v1",
-    "openrouter" => "https://openrouter.ai/api/v1"
+    "openrouter" => "https://openrouter.ai/api/v1",
+    "openai" => "https://api.openai.com/v1"
   }
 
   @keychain_services %{
     "openrouter" => "openrouter_api_key",
     "nvidia" => "nvidia_api_key",
+    "openai" => "openai_api_key",
     "opencode" => "opencode_api_key"
   }
 
   @keychain_default_cmd ~w(security find-generic-password)
+  @default_capoeira_base_url "http://127.0.0.1:8011/v1"
+  @default_local_base_url "http://127.0.0.1:8000/v1"
 
   @doc "Providers with a known base URL."
   @spec known_providers() :: [String.t()]
@@ -53,13 +56,10 @@ defmodule Hugo.Secrets do
   @doc """
   Resolves the key and base URL for a provider.
 
-  Returns `{:ok, %{key: key, base_url: url, provider: provider}}`,
-  `{:error, :no_key}` or `{:error, {:unsupported_provider, name}}`.
-
-  Options:
-    * `:api_key` — use this key instead of `OPENAI_API_KEY` from the env
-    * `:keychain_cmd` — command (as a list) used for keychain lookup,
-      overriding `CAVACO_KEYCHAIN_CMD` and the process dictionary
+  Returns `{:ok, %{key: key, base_url: url, provider: provider}}` (plus
+  `marginal_cost_usd: 0.0` for `capoeira`), `{:error, :no_key}`,
+  `{:error, {:unsupported_provider, name}}`, or
+  `{:error, {:local_base_url_not_loopback, url}}`.
   """
   @spec resolve(provider(), keyword()) ::
           {:ok, map()}
@@ -70,46 +70,49 @@ defmodule Hugo.Secrets do
     name = normalize(provider)
 
     cond do
+      name == "capoeira" and base_url(name) == nil ->
+        {:error, {:local_base_url_not_loopback, raw_capoeira_base_url()}}
+
       name == "local" and base_url(name) == nil ->
-        {:error, {:local_base_url_not_loopback, System.get_env("CAVACO_LOCAL_BASE_URL")}}
+        {:error, {:local_base_url_not_loopback, raw_local_base_url()}}
 
       base_url(name) == nil ->
         {:error, {:unsupported_provider, name}}
 
+      name == "capoeira" ->
+        resolve_ok("capoeira", name, nil, %{marginal_cost_usd: 0.0})
+
       name == "local" ->
-        resolve_ok("local", name, "local")
+        resolve_ok("local", name, "local", %{})
 
       key = from_env(opts) ->
-        resolve_ok("env", name, key)
+        resolve_ok("env", name, key, %{})
 
       key = from_keychain(name, opts) ->
-        resolve_ok("keychain", name, key)
+        resolve_ok("keychain", name, key, %{})
 
       key = from_pi_auth(name) ->
-        resolve_ok("pi-auth", name, key)
+        resolve_ok("pi-auth", name, key, %{})
 
       key = from_opencode_auth(name) ->
-        resolve_ok("opencode-auth", name, key)
+        resolve_ok("opencode-auth", name, key, %{})
 
       true ->
         {:error, :no_key}
     end
   end
 
-  # Log which source resolved a provider (never the key itself) so a silent
-  # fallback is visible in the logs. A provider without a configured base URL
-  # is unsupported: fail before any HTTP request is built with a nil URL.
-  defp resolve_ok(source, name, key) do
+  defp resolve_ok(source, name, key, extra) do
     require Logger
 
-    Logger.info("[cavaco.secrets] provider #{name} key resolved from #{source}")
+    Logger.info("[hugo.secrets] provider #{name} key resolved from #{source}")
 
     case base_url(name) do
       nil ->
         {:error, {:unsupported_provider, name}}
 
       url ->
-        {:ok, %{key: key, base_url: url, provider: name}}
+        {:ok, Map.merge(%{key: key, base_url: url, provider: name}, extra)}
     end
   end
 
@@ -129,8 +132,8 @@ defmodule Hugo.Secrets do
   @doc """
   Resolves credentials for a model name.
 
-  Returns `{:ok, %{key: key, base_url: url, model: api_model}}` or
-  `{:error, :no_key}`.
+  Returns `{:ok, %{key: key, base_url: url, model: api_model, provider: provider}}`
+  (plus `marginal_cost_usd: 0.0` for `capoeira`) or an error tuple.
   """
   @spec resolve_model(String.t()) ::
           {:ok, map()}
@@ -138,17 +141,18 @@ defmodule Hugo.Secrets do
           | {:error, {:unsupported_provider, atom() | String.t()}}
           | {:error, {:local_base_url_not_loopback, String.t() | nil}}
   def resolve_model(model) when is_binary(model) do
-    case split_model(model) do
-      {provider, api_model} ->
-        provider = provider || default_provider()
+    {provider, api_model} = split_model(model)
+    provider = provider || default_provider()
 
-        case resolve(provider) do
-          {:ok, %{key: key, base_url: base_url}} ->
-            {:ok, %{key: key, base_url: base_url, model: api_model}}
+    case resolve(provider) do
+      {:ok, resolved} ->
+        {:ok,
+         resolved
+         |> Map.take([:key, :base_url, :provider, :marginal_cost_usd])
+         |> Map.put(:model, api_model)}
 
-          error ->
-            error
-        end
+      error ->
+        error
     end
   end
 
@@ -159,6 +163,7 @@ defmodule Hugo.Secrets do
   def no_key_error(provider) do
     where =
       [pi_auth_path(), opencode_auth_path()]
+      |> Enum.reject(&is_nil/1)
       |> Enum.filter(&File.exists?/1)
       |> Enum.map(&Path.relative_to(&1, System.user_home!()))
       |> Enum.join(", ")
@@ -180,10 +185,11 @@ defmodule Hugo.Secrets do
   Bearer header line for callers that must hand credentials to an external
   process through a file (e.g. `curl -H @<file>`) instead of argv.
 
-  The returned string is secret material: it is only ever written to a 0600
-  file that is deleted right after the call, and never logged.
+  Returns `""` for keyless loopback providers (`nil` or `""`).
   """
-  @spec bearer_header(String.t()) :: String.t()
+  @spec bearer_header(String.t() | nil) :: String.t()
+  def bearer_header(nil), do: ""
+  def bearer_header(""), do: ""
   def bearer_header(key) when is_binary(key), do: "Authorization: Bearer " <> key
 
   @doc """
@@ -201,12 +207,10 @@ defmodule Hugo.Secrets do
 
   @doc """
   Redacts the exact resolved key value (any format) from `text`, replacing it
-  with "[REDACTED]", then applies pattern-based redaction. Use this on error
-  tuples and log lines that may contain upstream response bodies or curl output
-  where the key may not match a known prefix pattern.
+  with "[REDACTED]", then applies pattern-based redaction.
   """
-  @spec redact(String.t(), String.t()) :: String.t()
-  def redact(text, key) when is_binary(text) and is_binary(key) do
+  @spec redact(String.t(), String.t() | nil) :: String.t()
+  def redact(text, key) when is_binary(text) and is_binary(key) and key != "" do
     text
     |> String.replace(key, "[REDACTED]")
     |> redact()
@@ -224,22 +228,31 @@ defmodule Hugo.Secrets do
     |> String.downcase()
   end
 
-  @doc "Error for a `local/...` base URL that is not loopback; no request is made."
+  @doc "Error for a `capoeira/...` or `local/...` base URL that is not loopback; no request is made."
   @spec local_url_error(String.t() | nil) :: {:error, String.t()}
   def local_url_error(url) do
-    message = "CAVACO_LOCAL_BASE_URL must be http on 127.0.0.1 or localhost, got #{inspect(url)}"
+    message =
+      "HUGO_CAPOEIRA_BASE_URL / CAVACO_LOCAL_BASE_URL must be http on 127.0.0.1 or localhost, got #{inspect(url)}"
+
     {:error, message <> "; no request made"}
   end
 
-  defp base_url("local"), do: local_base_url()
+  defp base_url("capoeira"), do: loopback_url(raw_capoeira_base_url(), @default_capoeira_base_url)
+  defp base_url("local"), do: loopback_url(raw_local_base_url(), @default_local_base_url)
   defp base_url(name), do: Map.get(@base_urls, name)
 
-  @default_local_base_url "http://127.0.0.1:8000/v1"
+  defp raw_capoeira_base_url do
+    trim(System.get_env("HUGO_CAPOEIRA_BASE_URL")) || trim(System.get_env("CAPOEIRA_BASE_URL"))
+  end
 
-  # Only loopback: the local provider sends a placeholder key and must never
-  # reach another host by a mistyped or injected URL.
-  defp local_base_url do
-    url = trim(System.get_env("CAVACO_LOCAL_BASE_URL")) || @default_local_base_url
+  defp raw_local_base_url do
+    trim(System.get_env("HUGO_LOCAL_BASE_URL")) || trim(System.get_env("CAVACO_LOCAL_BASE_URL"))
+  end
+
+  # Only loopback: local providers carry no real API key and must never reach
+  # another host via a mistyped or injected URL.
+  defp loopback_url(raw, default) do
+    url = raw || default
 
     case URI.parse(url) do
       %URI{scheme: "http", host: host, userinfo: nil} when host in ["127.0.0.1", "localhost"] ->
@@ -278,6 +291,8 @@ defmodule Hugo.Secrets do
   defp from_opencode_auth(name), do: auth_key(opencode_auth_path(), name)
 
   # Read-only: the auth file is never modified, copied or written to.
+  defp auth_key(nil, _name), do: nil
+
   defp auth_key(path, name) do
     with true <- File.exists?(path),
          {:ok, raw} <- File.read(path),
@@ -301,23 +316,37 @@ defmodule Hugo.Secrets do
   defp empty_to_nil(""), do: nil
   defp empty_to_nil(value), do: value
 
-  defp pi_auth_path, do: setting(:pi_auth_path, "CAVACO_PI_AUTH_PATH", ".pi/agent/auth.json")
+  defp pi_auth_path,
+    do:
+      setting(
+        :hugo_pi_auth_path,
+        :pi_auth_path,
+        "HUGO_PI_AUTH_PATH",
+        "CAVACO_PI_AUTH_PATH",
+        ".pi/agent/auth.json"
+      )
 
   defp opencode_auth_path,
     do:
-      setting(:opencode_auth_path, "CAVACO_OPENCODE_AUTH_PATH", ".local/share/opencode/auth.json")
+      setting(
+        :hugo_opencode_auth_path,
+        :opencode_auth_path,
+        "HUGO_OPENCODE_AUTH_PATH",
+        "CAVACO_OPENCODE_AUTH_PATH",
+        ".local/share/opencode/auth.json"
+      )
 
   defp keyword_keychain_cmd(opts) do
-    case Keyword.get(opts, :keychain_cmd, Process.get(:cavaco_keychain_cmd)) do
-      nil -> nil
+    case Keyword.get(opts, :keychain_cmd) do
+      nil -> Process.get(:hugo_keychain_cmd) || Process.get(:cavaco_keychain_cmd)
       cmd -> cmd
     end
   end
 
   defp keychain_cmd do
-    case Process.get(:cavaco_keychain_cmd) do
+    case Process.get(:hugo_keychain_cmd) || Process.get(:cavaco_keychain_cmd) do
       nil ->
-        case System.get_env("CAVACO_KEYCHAIN_CMD") do
+        case System.get_env("HUGO_KEYCHAIN_CMD") || System.get_env("CAVACO_KEYCHAIN_CMD") do
           nil -> @keychain_default_cmd
           "" -> nil
           cmd -> String.split(cmd)
@@ -328,13 +357,22 @@ defmodule Hugo.Secrets do
     end
   end
 
-  defp setting(key, env_var, relative_path) do
-    case Process.get(:"#{key}") do
+  defp setting(primary_pdict, legacy_pdict, primary_env, legacy_env, relative_path) do
+    case Process.get(primary_pdict) || Process.get(legacy_pdict) do
       nil ->
-        case System.get_env(env_var) do
-          nil -> Path.join(System.user_home!(), relative_path)
-          "" -> nil
-          path -> path
+        case System.get_env(primary_env) do
+          nil ->
+            case System.get_env(legacy_env) do
+              nil -> Path.join(System.user_home!(), relative_path)
+              "" -> nil
+              path -> path
+            end
+
+          "" ->
+            nil
+
+          path ->
+            path
         end
 
       path ->

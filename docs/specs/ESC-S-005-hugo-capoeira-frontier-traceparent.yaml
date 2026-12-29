@@ -1,0 +1,74 @@
+schema_version: spec/1
+id: ESC-S-005
+repo: escarlate
+app: hugo
+milestone: ESC-M-V0.3
+title: Minimal Open-Closed apps/hugo Consuming capoeira (Loopback Port 8011) & Frontier APIs with TRACEPARENT
+why: Enable zero-marginal-cost local inference via capoeira alongside frontier APIs inside minimal open-closed apps/hugo with W3C trace propagation, active observability callbacks, and OpenAI-compatible tool-call ordering.
+delivery: verified
+risk_class: low
+owner_only: false
+depends_on:
+  - ESC-S-004
+in_scope:
+  - Add first-class capoeira provider in Hugo.Secrets targeting loopback port 8011 with nil key and zero marginal cost
+  - Reject non-loopback capoeira and local base URLs fail-closed without reading API keys
+  - Add openai frontier provider support and nil-safe bearer_header helper
+  - Omit Authorization header on keyless loopback requests in Hugo.Provider and propagate W3C traceparent and tracestate headers
+  - Wire safe :observe callback invocation and 2-arity HTTP test seam in Hugo.Provider
+  - Forward tools, preserve assistant tool_calls message ordering, support {:ok, _} tool results and :tool_executor injection in Hugo.Loop
+  - Harden W3C traceparent validation and add strict open-closed ADR-003 boundary test
+out_of_scope:
+  - Coupling apps/hugo to grio or chapeleira
+  - Adding native self-learning or autoresearch loops inside apps/hugo
+  - Implementing Plane 2 leases or 3-attempt retry orchestration (Waves 2-3)
+anchors:
+  - path: apps/hugo/lib/hugo/secrets.ex
+    symbol: Hugo.Secrets
+    kind: module
+  - path: apps/hugo/lib/hugo/provider.ex
+    symbol: Hugo.Provider
+    kind: module
+  - path: apps/hugo/lib/hugo/loop.ex
+    symbol: Hugo.Loop
+    kind: module
+  - path: apps/hugo/lib/hugo/trace.ex
+    symbol: Hugo.Trace
+    kind: module
+  - path: apps/hugo/test/hugo/boundary_test.exs
+    symbol: Hugo.BoundaryTest
+    kind: test
+verify_layers:
+  - unit
+  - contract
+  - security
+acs:
+  - id: AC-1
+    layer: unit
+    statement: Hugo.Secrets resolves capoeira models to loopback port 8011 with nil key and zero marginal cost, refuses non-loopback URLs fail-closed, and resolves frontier providers without leaking keys
+    oracle: Hugo.SecretsTest passes all capoeira, local, openai, and redaction assertions
+    recipe: mise run hugo:check
+    threshold: "100% pass"
+  - id: AC-2
+    layer: contract
+    statement: Hugo.Provider omits Authorization on keyless loopback, sends W3C traceparent and tracestate headers, and invokes :observe with allowlisted redacted metadata on success and error
+    oracle: Hugo.ProviderTest passes all offline contract assertions via :hugo_httpc_fun and :http
+    recipe: mise run hugo:check
+    threshold: "100% pass"
+  - id: AC-3
+    layer: unit
+    statement: Hugo.Loop forwards tools, appends assistant tool_calls before tool replies, supports {:ok, _} and {:error, _} via :tool_executor, and propagates W3C traceparent into :observe events
+    oracle: Hugo.LoopTest passes with zero compiler warnings
+    recipe: mise run hugo:check
+    threshold: "0 warnings, 100% pass"
+  - id: AC-4
+    layer: security
+    statement: apps/hugo preserves zero deps and contains zero references to grio, chapeleira, hkit, ollama, autoresearch, or self-learning
+    oracle: Hugo.BoundaryTest and gitleaks pass with zero violations
+    recipe: mise x gitleaks@8.28.0 -- gitleaks detect --no-git --source . --config .gitleaks.toml --no-banner --redact
+    threshold: "0 leaks, 100% pass"
+tasks:
+  - ESC-T-005-01
+  - ESC-T-005-02
+  - ESC-T-005-03
+updated: "2026-12-29"

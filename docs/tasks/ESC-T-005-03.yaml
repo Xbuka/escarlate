@@ -1,0 +1,24 @@
+schema_version: task/1
+id: ESC-T-005-03
+spec: ESC-S-005
+milestone: ESC-M-V0.3
+repo: escarlate
+title: Forward tools, preserve tool_calls ordering & propagate TRACEPARENT in Hugo.Loop
+objective: Forward tools to Hugo.Provider, append assistant tool_calls before tool replies, support {:ok, _} and {:error, _} via injectable :tool_executor, and propagate traceparent into :observe events.
+executor_hint: grio
+acs:
+  - AC-3
+anchors:
+  - path: apps/hugo/lib/hugo/loop.ex
+    symbol: Hugo.Loop
+    kind: module
+touch:
+  - apps/hugo/lib/hugo/loop.ex
+  - apps/hugo/test/hugo/loop_test.exs
+tests_frozen: []
+verify_commands:
+  - mise run hugo:check
+  - mise run grio:check-nospace
+done_when: Hugo.LoopTest and grio:check-nospace pass with zero warnings and zero failures.
+max_diff_lines: 500
+updated: "2026-12-29"

@@ -1,5 +1,5 @@
 defmodule Hugo.ProviderTest do
-  use ExUnit.Case, async: true
+  use ExUnit.Case, async: false
 
   describe "Hugo.Provider" do
     # SPEC-H73:AC-1 — pure functions, no network
@@ -195,42 +195,183 @@ defmodule Hugo.ProviderTest do
       refute_receive :called, 500
     end
 
-    test "emit_event with observe callback" do
-      _observe = fn event ->
-        assert event[:name] == :model_call
-        assert Map.has_key?(event, :model)
-        assert Map.has_key?(event, :usage)
+    test "emit_event with observe callback invokes redacted callback and survives raise" do
+      parent = self()
+
+      observe = fn event ->
+        send(parent, {:observed, event})
         :ok
       end
 
-      # Mock the module callback by testing the internal behaviour
-      # The observe callback is invoked via @observe which can be overridden
-      # in test process dictionary or via opts
-      # placeholder - integration test via run/2
-      assert true
-    end
-
-    test "chat_completion structures event with allowlisted attributes" do
-      fake_http = fn
-        _ ->
-          %{
-            "choices" => [
-              %{"message" => %{"role" => "assistant", "content" => "OK", "tool_calls" => []}}
-            ],
-            "usage" => %{"prompt_tokens" => 5, "completion_tokens" => 10, "total_tokens" => 15}
-          }
+      fake_http = fn _ ->
+        %{
+          "choices" => [%{"message" => %{"role" => "assistant", "content" => "OK"}}],
+          "usage" => %{"prompt_tokens" => 5, "completion_tokens" => 10, "total_tokens" => 15}
+        }
       end
 
-      _ =
-        Elixir.Hugo.Provider.chat_completion(
-          %{messages: [%{"role" => "user", "content" => "Hi"}]},
-          http: fake_http,
-          model: "openai/gpt-4o-mini"
-        )
+      tp = "00-0123456789abcdef0123456789abcdef-0123456789abcdef-01"
 
-      # The emit_event call carries :allowlisted keys; implementation ensures
-      # only allowed attrs pass through. Verify structure here.
-      assert true
+      assert {:ok, %{"content" => "OK"}, _usage} =
+               Elixir.Hugo.Provider.chat_completion(
+                 %{messages: [%{"role" => "user", "content" => "Hi"}]},
+                 http: fake_http,
+                 observe: observe,
+                 traceparent: tp,
+                 model: "capoeira/qwen4-35b-a3b"
+               )
+
+      assert_receive {:observed, event}, 1000
+      assert event.name == :model_call
+      assert event.status == :ok
+      assert event.provider == "capoeira"
+      assert event.model == "capoeira/qwen4-35b-a3b"
+      assert event.traceparent == tp
+      assert event.trace_id == "0123456789abcdef0123456789abcdef"
+      assert event.usage.total_tokens == 15
+
+      crashing_observe = fn _ -> raise "sink down" end
+
+      assert {:ok, %{"content" => "OK"}, _usage} =
+               Elixir.Hugo.Provider.chat_completion(
+                 %{messages: [%{"role" => "user", "content" => "Hi"}]},
+                 http: fake_http,
+                 observe: crashing_observe,
+                 model: "capoeira/qwen4-35b-a3b"
+               )
+    end
+
+    test "capoeira keyless loopback omits authorization header and propagates trace headers" do
+      parent = self()
+      tp = "00-fedcba9876543210fedcba9876543210-abcdef0123456789-01"
+
+      reply_body =
+        ~s({"choices":[{"message":{"role":"assistant","content":"ok"}}],"usage":{"prompt_tokens":2,"completion_tokens":1,"total_tokens":3}})
+
+      Process.put(:hugo_httpc_fun, fn :post, {url, headers, _ct, _body}, options, _opts ->
+        send(parent, {:httpc, url, headers, options})
+        {:ok, {{~c"HTTP/1.1", 200, ~c"OK"}, [], reply_body}}
+      end)
+
+      try do
+        assert {:ok, %{"content" => "ok"}, %{total_tokens: 3}} =
+                 Elixir.Hugo.Provider.chat_completion(
+                   %{messages: [%{"role" => "user", "content" => "ping"}]},
+                   model: "capoeira/qwen4-35b-a3b",
+                   traceparent: tp,
+                   tracestate: "boiuna=v0.3"
+                 )
+
+        assert_receive {:httpc, url, headers, options}, 1000
+        assert to_string(url) == "http://127.0.0.1:8011/v1/chat/completions"
+        refute Keyword.has_key?(options, :ssl)
+
+        refute Enum.any?(headers, fn {k, _v} ->
+                 String.downcase(to_string(k)) == "authorization"
+               end)
+
+        assert {~c"traceparent", String.to_charlist(tp)} in headers
+        assert {~c"tracestate", ~c"boiuna=v0.3"} in headers
+      after
+        Process.delete(:hugo_httpc_fun)
+      end
+    end
+
+    test "capoeira propagates TRACEPARENT from env and generates one when absent" do
+      parent = self()
+      env_tp = "00-11111111111111112222222222222222-3333333333333333-01"
+      reply_body = ~s({"choices":[{"message":{"role":"assistant","content":"ok"}}]})
+      saved = System.get_env("TRACEPARENT")
+
+      Process.put(:hugo_httpc_fun, fn :post, {_url, headers, _ct, _body}, _options, _opts ->
+        send(parent, {:headers, headers})
+        {:ok, {{~c"HTTP/1.1", 200, ~c"OK"}, [], reply_body}}
+      end)
+
+      try do
+        System.put_env("TRACEPARENT", env_tp)
+
+        assert {:ok, _msg, _usage} =
+                 Elixir.Hugo.Provider.chat_completion(
+                   %{messages: [%{"role" => "user", "content" => "ping"}]},
+                   model: "capoeira/qwen4-35b-a3b"
+                 )
+
+        assert_receive {:headers, h1}, 1000
+        assert {~c"traceparent", String.to_charlist(env_tp)} in h1
+
+        System.delete_env("TRACEPARENT")
+
+        assert {:ok, _msg, _usage} =
+                 Elixir.Hugo.Provider.chat_completion(
+                   %{messages: [%{"role" => "user", "content" => "ping"}]},
+                   model: "capoeira/qwen4-35b-a3b"
+                 )
+
+        assert_receive {:headers, h2}, 1000
+        {_, generated_tp} = List.keyfind(h2, ~c"traceparent", 0)
+        assert {:ok, _parsed} = Hugo.Trace.parse_traceparent(to_string(generated_tp))
+      after
+        Process.delete(:hugo_httpc_fun)
+        if saved, do: System.put_env("TRACEPARENT", saved), else: System.delete_env("TRACEPARENT")
+      end
+    end
+
+    test "non-loopback capoeira URL fails closed without invoking http seam" do
+      saved = System.get_env("HUGO_CAPOEIRA_BASE_URL")
+      System.put_env("HUGO_CAPOEIRA_BASE_URL", "http://example.com/v1")
+
+      fake_http = fn _ ->
+        send(self(), :should_not_run)
+        %{}
+      end
+
+      try do
+        assert {:error, reason} =
+                 Elixir.Hugo.Provider.chat_completion(
+                   %{messages: [%{"role" => "user", "content" => "Hi"}]},
+                   http: fake_http,
+                   model: "capoeira/qwen4-35b-a3b"
+                 )
+
+        assert reason =~ "127.0.0.1 or localhost"
+        refute_receive :should_not_run, 200
+      after
+        if saved,
+          do: System.put_env("HUGO_CAPOEIRA_BASE_URL", saved),
+          else: System.delete_env("HUGO_CAPOEIRA_BASE_URL")
+      end
+    end
+
+    test "chat_completion structures event with allowlisted attributes via 2-arity http seam" do
+      parent = self()
+
+      fake_http = fn body, meta ->
+        send(parent, {:call, body, meta})
+
+        %{
+          "choices" => [
+            %{"message" => %{"role" => "assistant", "content" => "OK", "tool_calls" => []}}
+          ],
+          "usage" => %{"prompt_tokens" => 5, "completion_tokens" => 10, "total_tokens" => 15}
+        }
+      end
+
+      tp = "00-aaaaaaaaaaaaaaaabbbbbbbbbbbbbbbb-cccccccccccccccc-01"
+
+      assert {:ok, %{"content" => "OK"}, %{total_tokens: 15}} =
+               Elixir.Hugo.Provider.chat_completion(
+                 %{messages: [%{"role" => "user", "content" => "Hi"}]},
+                 http: fake_http,
+                 traceparent: tp,
+                 model: "capoeira/qwen4-35b-a3b"
+               )
+
+      assert_receive {:call, body, meta}, 1000
+      assert body["model"] == "qwen4-35b-a3b"
+      assert meta.traceparent == tp
+      assert meta.provider == "capoeira"
+      assert meta.base_url == "http://127.0.0.1:8011/v1"
     end
   end
 end
