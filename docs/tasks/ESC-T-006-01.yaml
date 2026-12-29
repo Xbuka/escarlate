@@ -1,0 +1,33 @@
+schema_version: task/1
+id: ESC-T-006-01
+spec: ESC-S-006
+milestone: ESC-M-V0.3
+repo: escarlate
+title: Implement Grio.Lease.Contract (plane2_lease/1) and Grio.Lease.Port behaviour
+objective: Add pure Sans-IO Plane 2 lease state machine conforming to plane2_lease/1, Hexagonal port behaviour, Plane 1 contracts, and ContractTest.
+executor_hint: grio
+acs:
+  - AC-1
+anchors:
+  - path: projects/grio/lib/grio/lease/contract.ex
+    symbol: Grio.Lease.Contract
+    kind: module
+  - path: projects/grio/lib/grio/lease/port.ex
+    symbol: Grio.Lease.Port
+    kind: module
+touch:
+  - docs/milestones/v0.3.yaml
+  - docs/specs/ESC-S-006-grio-plane2-lease-and-unix-socket.yaml
+  - docs/tasks/ESC-T-006-01.yaml
+  - docs/tasks/ESC-T-006-02.yaml
+  - docs/tasks/ESC-T-006-03.yaml
+  - projects/grio/AGENTS.md
+  - projects/grio/lib/grio/lease/contract.ex
+  - projects/grio/lib/grio/lease/port.ex
+  - projects/grio/test/grio/lease/contract_test.exs
+tests_frozen: []
+verify_commands:
+  - mise run grio:check-nospace
+done_when: ContractTest passes and all 6 state payloads validate against lago plane2_lease.schema.json.
+max_diff_lines: 650
+updated: "2026-12-29"

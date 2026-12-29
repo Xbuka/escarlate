@@ -5,6 +5,7 @@
 - `trace` — W3C trace context per task attempt, allowlisted spans, OTLP JSON writer
 - `tasks` — risk-based attempt/time policy, one supervised runner per task attempt
 - `escalation` — escalation packet, bounded queue (5), human answer resume/close
+- `lease` — atomic Plane 2 lease contract (`plane2_lease/1`), port/adapters (`GhAdapter`, `MemoryAdapter`), WAL durability
 - `capabilities` — versioned capability registry, envelope, read-only `repo.*`/`state.*`
 - `harness` — `hkit` via MuonTrap (`harness.verify` receipt) and explicit-trigger `harness.fast_check`
 - `sandbox` — separate OS-process code-mode runner, script policy, OS sandbox

@@ -1,0 +1,28 @@
+schema_version: task/1
+id: ESC-T-006-02
+spec: ESC-S-006
+milestone: ESC-M-V0.3
+repo: escarlate
+title: Implement GhAdapter, MemoryAdapter, and durable Grio.Lease facade
+objective: Implement GitHub CLI post-write read-back adapter, atomic Agent-backed in-memory adapter, SQLite WAL EventLog facade, and offline GhAdapterTest.
+executor_hint: grio
+acs:
+  - AC-2
+anchors:
+  - path: projects/grio/lib/grio/lease/adapters/gh_adapter.ex
+    symbol: Grio.Lease.Adapters.GhAdapter
+    kind: module
+  - path: projects/grio/lib/grio/lease.ex
+    symbol: Grio.Lease
+    kind: module
+touch:
+  - projects/grio/lib/grio/lease.ex
+  - projects/grio/lib/grio/lease/adapters/gh_adapter.ex
+  - projects/grio/lib/grio/lease/adapters/memory_adapter.ex
+  - projects/grio/test/grio/lease/gh_adapter_test.exs
+tests_frozen: []
+verify_commands:
+  - mise run grio:check-nospace
+done_when: GhAdapterTest passes offline covering single-winner read-back, race loss, closed/blocked refusal, and stale reclaim.
+max_diff_lines: 720
+updated: "2026-12-29"
