@@ -23,7 +23,7 @@ exit_criteria:
     statement: One real autonomous ADLC cycle ends in a human-merged PR with full run_record/1 cost trail
     metric: autonomous_adlc_cycle_complete
     threshold: ">= 1"
-    proof: merged PR URL with Option A PR Artifacts and cost receipt
+    proof: "https://github.com/Xbuka/escarlate/pull/21 (squash commit c0b381f, Closes #19) executed by mix grio.cycle with capoeira/qwen4-mtplx (record_id run-255876730100-1, tokens_in 10888, tokens_out 558, latency_s 40.544, usd 0.0, Option A PR Artifacts Contract/Proof/Review/Decisions, Gold conservation_ok true)"
 nfr_tradeoffs:
   improves:
     - Parallel fault-tolerant ACP execution with human judgment above the loop and zero-annotation CI
@@ -36,7 +36,7 @@ specs:
   - ESC-S-006
   - ESC-S-007
   - ESC-S-008
-status: active
+status: done
 related:
   - docs/intent.md
   - docs/vision/VISION.md
