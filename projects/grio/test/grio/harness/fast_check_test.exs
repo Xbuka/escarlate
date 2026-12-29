@@ -141,4 +141,43 @@ defmodule Grio.Harness.FastCheckTest do
     assert response[:error][:code] == "INVALID_ARGS"
     assert response[:error][:message] == "task_id is required"
   end
+
+  # ESC-S-004:AC-3 — spaces in PATH entries must not break MuonTrap invocation
+  test "run: handles PATH entry containing spaces", %{ctx: c} do
+    space_dir = Path.join(System.tmp_dir!(), "fast check path #{:rand.uniform()}")
+    File.mkdir_p!(space_dir)
+    orig_path = System.get_env("PATH") || ""
+
+    on_exit(fn ->
+      System.put_env("PATH", orig_path)
+      File.rm_rf!(space_dir)
+    end)
+
+    System.put_env("PATH", space_dir <> ":" <> orig_path)
+
+    File.write!(
+      Path.join([c.worktree, "lib", "space_ok.ex"]),
+      "defmodule SpaceOk do\n  def ok, do: :ok\nend\n"
+    )
+
+    File.write!(
+      Path.join([c.worktree, "test", "space_ok_test.exs"]),
+      "defmodule SpaceOkTest do\n  use ExUnit.Case\n  test \"ok\" do assert SpaceOk.ok() == :ok end\nend\n"
+    )
+
+    File.write!(
+      Path.join([c.worktree, "test", "test_helper.exs"]),
+      "ExUnit.start()\n"
+    )
+
+    File.write!(
+      Path.join([c.worktree, "mix.exs"]),
+      "defmodule SpaceOk.MixProject do\n  use Mix.Project\n  def project do [app: :space_ok, version: \"0.1.0\", elixir: \"~> 1.20\"] end\n  def application, do: [extra_applications: [:logger]]\nend\n"
+    )
+
+    result = FastCheck.run(["lib/space_ok.ex"], %{c | task_id: "t-space"})
+    assert result.evidence == false
+    assert result.diagnostics == []
+    assert result.tiers_run == [:elixir]
+  end
 end

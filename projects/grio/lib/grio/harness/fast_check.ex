@@ -167,10 +167,9 @@ defmodule Grio.Harness.FastCheck do
       end)
 
     env_args = Enum.flat_map(env, fn {k, v} -> [k <> "=" <> v] end)
-    full_argv = ["env", "-i" | env_args] ++ [bin | argv]
-    cmd = "cd " <> worktree <> " && " <> Enum.join(full_argv, " ")
+    full_argv = ["-i" | env_args] ++ [bin | argv]
 
-    case MuonTrap.cmd("sh", ["-c", cmd], timeout: timeout_ms, stderr_to_stdout: true) do
+    case MuonTrap.cmd("env", full_argv, cd: worktree, timeout: timeout_ms, stderr_to_stdout: true) do
       {out, 0} -> {:ok, {out, 0}}
       {_, :timeout} -> {:error, :timeout}
       {out, code} when is_integer(code) -> {:ok, {out, code}}

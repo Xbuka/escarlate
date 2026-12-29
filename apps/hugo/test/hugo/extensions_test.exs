@@ -96,7 +96,7 @@ defmodule Hugo.ExtensionsTest do
 
   test "SPEC-H73:AC-2 mods guard-above-mods denies before mods run" do
     # Add a guard that denies
-    {:ok, _} = Elixir.Hugo.Mods.add_guard(__MODULE__, fn args -> {:deny, "guard denied"} end)
+    {:ok, _} = Elixir.Hugo.Mods.add_guard(__MODULE__, fn _args -> {:deny, "guard denied"} end)
     # Add a mod that would allow
     {:ok, _} = Elixir.Hugo.Mods.add_mod(__MODULE__, fn args -> {:ok, {"allowed", args}} end)
 

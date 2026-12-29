@@ -150,10 +150,14 @@ defmodule Grio.State.EventLogTest do
     expected_path = Path.join(repo_dir, ".storage/orchestrator/state.db")
     actual_path = StatePath.default(worktree_dir)
 
-    # Compare real paths to handle /private/var symlink on macOS
-    # actual_path already has /private/var, expected_path has /var
-    normalize = fn p -> String.replace(p, "/var/", "/private/var/") end
-    assert actual_path == normalize.(expected_path)
+    # Compare canonical paths to handle /private/var and /private/tmp symlinks on macOS
+    normalize = fn p ->
+      p
+      |> String.replace_prefix("/private/var/", "/var/")
+      |> String.replace_prefix("/private/tmp/", "/tmp/")
+    end
+
+    assert normalize.(actual_path) == normalize.(expected_path)
   end
 
   # trace_id and span_id are stored when provided

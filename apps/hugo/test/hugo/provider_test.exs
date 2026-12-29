@@ -7,7 +7,7 @@ defmodule Hugo.ProviderTest do
 
     test "chat_completion with fake http never hits the network" do
       fake_http = fn
-        body ->
+        _body ->
           %{
             "choices" => [
               %{
@@ -74,7 +74,7 @@ defmodule Hugo.ProviderTest do
             model: "nvidia/qwen/qwen4-35b-a3b"
           )
 
-        assert_received {:body, body} when is_map(body), 1000
+        assert_receive {:body, body} when is_map(body), 1000
       after
         Process.delete(:cavaco_httpc_fun)
         System.delete_env("OPENAI_API_KEY")
@@ -141,7 +141,7 @@ defmodule Hugo.ProviderTest do
 
     test "chat_completion redacts arbitrary key from fake upstream error body" do
       arbitrary_key = "zz-ARBITRARY-SECRET-123456"
-      err_body = ~s({"error":{"message":"User not found. #{arbitrary_key}"}})
+      _err_body = ~s({"error":{"message":"User not found. #{arbitrary_key}"}})
 
       fake_http = fn _ ->
         %{"error" => %{"message" => "User not found. #{arbitrary_key}"}}
@@ -196,7 +196,7 @@ defmodule Hugo.ProviderTest do
     end
 
     test "emit_event with observe callback" do
-      observe = fn event ->
+      _observe = fn event ->
         assert event[:name] == :model_call
         assert Map.has_key?(event, :model)
         assert Map.has_key?(event, :usage)

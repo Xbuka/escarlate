@@ -10,7 +10,11 @@ defmodule Grio.Channel.WorktreeTest do
     {:ok, tmp: tmp, dir: dir}
   end
 
-  defp normalize(path), do: String.replace_prefix(path, "/private/var/", "/var/")
+  defp normalize(path) do
+    path
+    |> String.replace_prefix("/private/var/", "/var/")
+    |> String.replace_prefix("/private/tmp/", "/tmp/")
+  end
 
   # SPEC-H67:AC-3 — list/1 and resolve/2 match; unknown, ambiguous and invalid ids deny.
   test "list/1 and resolve/2 match or deny ids", %{tmp: tmp, dir: dir} do
