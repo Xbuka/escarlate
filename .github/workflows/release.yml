@@ -93,5 +93,7 @@ jobs:
               git tag -a "$TAG" -m "escarlate ${TAG}"
               git push origin "$TAG"
             fi
-            gh release create "$TAG" dist/* --generate-notes --title "escarlate ${TAG}"
+            gh release create "$TAG" --draft --generate-notes --title "escarlate ${TAG}"
+            gh release upload "$TAG" dist/* --clobber
+            gh release edit "$TAG" --draft=false
           done
