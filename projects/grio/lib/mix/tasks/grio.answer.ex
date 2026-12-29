@@ -1,7 +1,7 @@
 defmodule Mix.Tasks.Grio.Answer do
   @moduledoc """
-  mix workshop.answer <escalation_id> resume|close [--actor <name>]
-  mix workshop.answer --merged <sha> --task-id <id> --actor <name>
+  mix grio.answer <escalation_id> resume|close [--actor <name>]
+  mix grio.answer --merged <sha> --task-id <id> --actor <name>
 
   Records a human escalation answer, or a human merge. `merge.recorded` exists only through
   this human command; the workshop never auto-merges (SPEC-H62 §5, SPEC-H65).
@@ -27,7 +27,7 @@ defmodule Mix.Tasks.Grio.Answer do
 
     case result do
       {:ok, recorded} -> IO.puts("recorded: #{inspect(recorded)}")
-      {:error, reason} -> Mix.raise("workshop.answer failed: #{inspect(reason)}")
+      {:error, reason} -> Mix.raise("grio.answer failed: #{inspect(reason)}")
     end
   end
 

@@ -1,6 +1,6 @@
 defmodule Mix.Tasks.Grio.Gate do
   @moduledoc """
-  mix workshop.gate --evidence <file.json> — fail-closed Definition of Done gate.
+  mix grio.gate --evidence <file.json> — fail-closed Definition of Done gate.
 
   Maps the file's known string keys to the evidence `Grio.Verify.DodGate` expects and
   prints the JSON result. Exits 0 only on PASS, 1 on FAIL, 2 if the file cannot be read.
