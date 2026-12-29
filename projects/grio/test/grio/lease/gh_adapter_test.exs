@@ -163,4 +163,79 @@ defmodule Grio.Lease.GhAdapterTest do
     assert {:ok, ^released} = GhAdapter.apply_release(released, cmd_fun: cmd_fun)
     assert {:ok, ^expired} = GhAdapter.apply_expire(expired, cmd_fun: cmd_fun)
   end
+
+  test "apply_claim allows re-claim after release and still detects concurrent double-claim" do
+    first_claim = claimed_lease("grio-old", "tok-old", @t0)
+
+    {:ok, released} =
+      Contract.release(first_claim, %{owner: "grio-old", concurrency_token: "tok-old"}, @t0)
+
+    next_claim = claimed_lease("grio-new", "tok-new", @t0, 1)
+    rival_claim = claimed_lease("grio-rival", "tok-rival", @t0, 1)
+
+    reclaim_cmd = fn "gh", args, _opts ->
+      case args do
+        ["issue", "view", _, "-R", _, "--json", "state,labels,comments"] ->
+          {JSON.encode!(%{
+             "state" => "OPEN",
+             "labels" => [%{"name" => "state:ready"}],
+             "comments" => [
+               %{"body" => GhAdapter.format_marker(first_claim)},
+               %{"body" => GhAdapter.format_marker(released)}
+             ]
+           }), 0}
+
+        ["issue", "edit" | _] ->
+          {"", 0}
+
+        ["issue", "comment" | _] ->
+          {"", 0}
+
+        ["issue", "view", _, "-R", _, "--json", "comments"] ->
+          {JSON.encode!(%{
+             "comments" => [
+               %{"body" => GhAdapter.format_marker(first_claim)},
+               %{"body" => GhAdapter.format_marker(released)},
+               %{"body" => GhAdapter.format_marker(next_claim)}
+             ]
+           }), 0}
+      end
+    end
+
+    assert {:ok, ^next_claim} =
+             GhAdapter.apply_claim(next_claim, cmd_fun: reclaim_cmd, clock: fn -> @t0 end)
+
+    race_cmd = fn "gh", args, _opts ->
+      case args do
+        ["issue", "view", _, "-R", _, "--json", "state,labels,comments"] ->
+          {JSON.encode!(%{
+             "state" => "OPEN",
+             "labels" => [%{"name" => "state:ready"}],
+             "comments" => [
+               %{"body" => GhAdapter.format_marker(first_claim)},
+               %{"body" => GhAdapter.format_marker(released)}
+             ]
+           }), 0}
+
+        ["issue", "edit" | _] ->
+          {"", 0}
+
+        ["issue", "comment" | _] ->
+          {"", 0}
+
+        ["issue", "view", _, "-R", _, "--json", "comments"] ->
+          {JSON.encode!(%{
+             "comments" => [
+               %{"body" => GhAdapter.format_marker(first_claim)},
+               %{"body" => GhAdapter.format_marker(released)},
+               %{"body" => GhAdapter.format_marker(rival_claim)},
+               %{"body" => GhAdapter.format_marker(next_claim)}
+             ]
+           }), 0}
+      end
+    end
+
+    assert {:error, :double_claim_lost} =
+             GhAdapter.apply_claim(next_claim, cmd_fun: race_cmd, clock: fn -> @t0 end)
+  end
 end
