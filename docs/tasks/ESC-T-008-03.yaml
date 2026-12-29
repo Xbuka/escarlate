@@ -1,0 +1,30 @@
+schema_version: task/1
+id: ESC-T-008-03
+spec: ESC-S-008
+milestone: ESC-M-V0.3
+repo: escarlate
+title: Add RunnerTest and ESC-S-008 Plane 1 ADLC contracts
+objective: Add offline integration tests covering full cycle retry, exhaustion escalation, L4 refusal, and double-claim refusal, plus Plane 1 ADLC spec/task metadata and AGENTS.md map update.
+executor_hint: grio
+acs:
+  - AC-1
+  - AC-2
+  - AC-3
+anchors:
+  - path: projects/grio/test/grio/cycle/runner_test.exs
+    symbol: Grio.Cycle.RunnerTest
+    kind: module
+touch:
+  - docs/milestones/v0.3.yaml
+  - docs/specs/ESC-S-008-autonomous-adlc-cycle-and-ec1.yaml
+  - docs/tasks/ESC-T-008-01.yaml
+  - docs/tasks/ESC-T-008-02.yaml
+  - docs/tasks/ESC-T-008-03.yaml
+  - projects/grio/AGENTS.md
+  - projects/grio/test/grio/cycle/runner_test.exs
+tests_frozen: []
+verify_commands:
+  - mise run grio:check-nospace
+done_when: RunnerTest passes all scenarios and validate_adlc.ts passes across all 7 repos.
+max_diff_lines: 550
+updated: "2026-12-29"

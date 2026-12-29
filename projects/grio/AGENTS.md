@@ -6,6 +6,7 @@
 - `tasks` — risk-based attempt/time policy, one supervised runner per task attempt
 - `escalation` — escalation packet, bounded queue (5), human answer resume/close, 7-day `needs-owner` block rule
 - `evidence` — canonical `run_record/1` emitter & validator with retry lineage
+- `cycle` — end-to-end autonomous ADLC cycle runner (lease + retry loop + hugo + judge + `run_record/1`)
 - `lease` — atomic Plane 2 lease contract (`plane2_lease/1`), port/adapters (`GhAdapter`, `MemoryAdapter`), WAL durability
 - `capabilities` — versioned capability registry, envelope, read-only `repo.*`/`state.*`
 - `harness` — `hkit` via MuonTrap (`harness.verify` receipt) and explicit-trigger `harness.fast_check`

@@ -1,0 +1,28 @@
+schema_version: task/1
+id: ESC-T-008-02
+spec: ESC-S-008
+milestone: ESC-M-V0.3
+repo: escarlate
+title: Add mix grio.cycle CLI task and immutable-safe release.yml flow
+objective: Expose Grio.Cycle.Runner through a thin Mix task supporting gh, memory, and none lease adapters, and update release.yml to upload assets to a draft release before publishing.
+executor_hint: grio
+acs:
+  - AC-1
+  - AC-4
+anchors:
+  - path: projects/grio/lib/mix/tasks/grio.cycle.ex
+    symbol: Mix.Tasks.Grio.Cycle
+    kind: module
+  - path: .github/workflows/release.yml
+    symbol: release
+    kind: section
+touch:
+  - .github/workflows/release.yml
+  - projects/grio/lib/mix/tasks/grio.cycle.ex
+tests_frozen: []
+verify_commands:
+  - mise run grio:check-nospace
+  - mise x actionlint@1.7.12 -- actionlint .github/workflows/ci.yml .github/workflows/release.yml
+done_when: mix grio.cycle compiles with zero warnings and release.yml passes actionlint.
+max_diff_lines: 300
+updated: "2026-12-29"

@@ -35,6 +35,7 @@ specs:
   - ESC-S-005
   - ESC-S-006
   - ESC-S-007
+  - ESC-S-008
 status: active
 related:
   - docs/intent.md

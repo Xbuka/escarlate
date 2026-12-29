@@ -1,0 +1,70 @@
+schema_version: spec/1
+id: ESC-S-008
+repo: escarlate
+app: grio
+milestone: ESC-M-V0.3
+title: End-to-End Autonomous ADLC Cycle Runner & Immutable Release Workflow
+why: Compose Plane 2 atomic leases, 3-attempt escalating retries, open-closed Hugo.Loop execution, advisory Judge calibration, canonical run_record/1 emission, and PR Contract rendering into a single executable cycle runner to satisfy EC-1, and ensure release.yml uses the immutable-safe draft-upload-publish flow.
+delivery: verified
+risk_class: medium
+owner_only: false
+depends_on:
+  - ESC-S-005
+  - ESC-S-006
+  - ESC-S-007
+in_scope:
+  - Add Grio.Cycle.Runner composing Grio.Lease, Grio.Tasks.RetryLoop, Hugo.Loop, Grio.Pipeline.Judge, Grio.Evidence.RunRecord, and Grio.Review.PrContract
+  - Propagate a single W3C traceparent and accumulate real token usage and latency across all attempts
+  - Refuse L4 unsupervised execution unconditionally before claiming any Plane 2 lease
+  - Add thin Mix.Tasks.Grio.Cycle CLI task supporting gh, memory, and none lease adapters
+  - Update release.yml to create a draft release, upload assets, and publish for GitHub Immutable Releases
+out_of_scope:
+  - Modifying apps/hugo (remains strictly open-closed)
+  - Enabling L4 unsupervised production merges (remains hard-disabled)
+  - Closing out ESC-M-V0.3 before the live EC-1 PR is merged
+anchors:
+  - path: projects/grio/lib/grio/cycle/runner.ex
+    symbol: Grio.Cycle.Runner
+    kind: module
+  - path: projects/grio/lib/mix/tasks/grio.cycle.ex
+    symbol: Mix.Tasks.Grio.Cycle
+    kind: module
+  - path: .github/workflows/release.yml
+    symbol: release
+    kind: section
+verify_layers:
+  - unit
+  - integration
+  - contract
+  - security
+  - ci
+acs:
+  - id: AC-1
+    layer: integration
+    statement: Grio.Cycle.Runner claims an atomic Plane 2 lease, executes Hugo.Loop via RetryLoop with single-trace W3C traceparent and diagnostic feedback on retry, runs advisory Judge, emits canonical run_record/1, renders PrContract, and releases the lease cleanly
+    oracle: RunnerTest passes offline with MemoryAdapter and fake Hugo.Loop HTTP plus mechanical run_record/1 JSON Schema check
+    recipe: mise run grio:check-nospace
+    threshold: "100% pass"
+  - id: AC-2
+    layer: integration
+    statement: Exhausting retry attempts opens a needs-owner escalation with 7-day block metadata, writes a fail run_record/1, and releases the lease cleanly
+    oracle: RunnerTest exhaustion test passes against SQLite WAL EventLog
+    recipe: mise run grio:check-nospace
+    threshold: "100% pass"
+  - id: AC-3
+    layer: contract
+    statement: Grio.Cycle.Runner refuses autonomy l4 before claiming any lease and refuses double-claimed issues without calling the model
+    oracle: RunnerTest L4 and double-claim tests pass
+    recipe: mise run grio:check-nospace
+    threshold: "100% pass"
+  - id: AC-4
+    layer: ci
+    statement: release.yml uses immutable-safe draft-upload-publish flow and passes actionlint with zero findings
+    oracle: actionlint and gitleaks exit 0
+    recipe: mise x gitleaks@8.28.0 -- gitleaks detect --no-git --source . --config .gitleaks.toml --no-banner --redact
+    threshold: "0 leaks, 0 lint errors"
+tasks:
+  - ESC-T-008-01
+  - ESC-T-008-02
+  - ESC-T-008-03
+updated: "2026-12-29"
