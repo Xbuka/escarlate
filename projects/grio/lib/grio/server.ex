@@ -195,6 +195,25 @@ defmodule Grio.Server do
     end
   end
 
+  defp dispatch(cfg, "escalation.check_block", params) do
+    esc_id = Map.get(params, "escalation_id")
+
+    case Grio.Escalation.Queue.enforce_block_rule(cfg.event_log, esc_id, %{actor: "grio"},
+           clock: cfg.clock
+         ) do
+      {:ok, :open} -> {:ok, %{"status" => "open"}}
+      {:ok, :blocked, packet} -> {:ok, %{"status" => "blocked", "packet" => packet}}
+      {:error, reason} -> {:error, format_error(reason), format_error(reason)}
+    end
+  end
+
+  defp dispatch(_cfg, "judge.calibration_mode", params) do
+    case Grio.Pipeline.Judge.calibration_mode(Map.get(params, "calibration")) do
+      {:gating, _cal} -> {:ok, %{"mode" => "gating"}}
+      {:advisory, reason} -> {:ok, %{"mode" => "advisory", "reason" => reason}}
+    end
+  end
+
   defp dispatch(_cfg, "intake.normalize", params) do
     source = Map.get(params, "source")
     p = Map.get(params, "params", %{})

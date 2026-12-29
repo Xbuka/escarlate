@@ -64,6 +64,9 @@ defmodule Grio.State.Projection do
           "task.closed" ->
             apply_task_closed(view, event)
 
+          "task.blocked" ->
+            %{view | state: "blocked"}
+
           _ ->
             view
         end

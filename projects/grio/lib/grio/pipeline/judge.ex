@@ -22,7 +22,8 @@ defmodule Grio.Pipeline.Judge do
   holds the end of the judge's stderr, redacted and cut to 500 characters.
   """
 
-  @env_command "WORKSHOP_JUDGE_CMD"
+  @env_command "GRIO_JUDGE_CMD"
+  @legacy_env_command "WORKSHOP_JUDGE_CMD"
   @threshold 0.7
   @default_timeout_ms 60_000
   @verdicts %{
@@ -59,12 +60,82 @@ defmodule Grio.Pipeline.Judge do
     Map.put(result, :escalated, result.verdict != :pass)
   end
 
+  @doc """
+  Fail-closed Judge gating guard conforming to `judge_calibration/1`.
+
+  Returns `{:gating, cal}` only when `schema_version == "judge_calibration/1"`,
+  `gating_eligible == true`, `judge_under_classification == 0`,
+  `human_signed_off == true`, and `verdict != "FAIL"`.
+  """
+  @spec calibration_mode(map() | String.t() | nil) :: {:gating, map()} | {:advisory, String.t()}
+  def calibration_mode(nil), do: {:advisory, "no calibration report provided"}
+
+  def calibration_mode(path) when is_binary(path) do
+    with {:ok, raw} <- File.read(path),
+         {:ok, decoded} when is_map(decoded) <- JSON.decode(raw) do
+      calibration_mode(decoded)
+    else
+      _ -> {:advisory, "calibration report unreadable or invalid JSON"}
+    end
+  end
+
+  def calibration_mode(cal) when is_map(cal) do
+    cond do
+      cal["schema_version"] != "judge_calibration/1" ->
+        {:advisory, "invalid calibration schema_version"}
+
+      cal["gating_eligible"] != true ->
+        {:advisory, "calibration report is not gating_eligible"}
+
+      cal["judge_under_classification"] != 0 ->
+        {:advisory, "judge_under_classification must equal 0"}
+
+      cal["human_signed_off"] != true ->
+        {:advisory, "calibration report lacks human_signed_off"}
+
+      cal["verdict"] == "FAIL" ->
+        {:advisory, "calibration verdict is FAIL"}
+
+      true ->
+        {:gating, cal}
+    end
+  end
+
+  def calibration_mode(_), do: {:advisory, "invalid calibration report"}
+
+  @doc "Runs `judge/2` and annotates the result with fail-closed calibration mode."
+  @spec judge_with_calibration(map() | String.t(), keyword()) :: map()
+  def judge_with_calibration(input, opts \\ []) do
+    result = judge(input, opts)
+
+    case calibration_mode(Keyword.get(opts, :calibration)) do
+      {:gating, _cal} ->
+        Map.merge(result, %{
+          mode: :gating,
+          calibration_reason: nil,
+          gating_allowed: result.verdict == :pass
+        })
+
+      {:advisory, reason} ->
+        Map.merge(result, %{
+          mode: :advisory,
+          calibration_reason: reason,
+          gating_allowed: false
+        })
+    end
+  end
+
   # --- command resolution ---------------------------------------------------------------
 
   defp command(opts) do
     case opts |> Keyword.get(:command) |> normalize_command() do
-      nil -> System.get_env(@env_command) |> blank_to_nil() |> normalize_command()
-      argv -> argv
+      nil ->
+        (System.get_env(@env_command) || System.get_env(@legacy_env_command))
+        |> blank_to_nil()
+        |> normalize_command()
+
+      argv ->
+        argv
     end
   end
 

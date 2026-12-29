@@ -344,4 +344,82 @@ defmodule Grio.Pipeline.JudgeTest do
       System.delete_env("OPENAI_API_KEY")
     end
   end
+
+  # ESC-S-007:AC-4 — GRIO_JUDGE_CMD precedence and fail-closed calibration_mode/1
+  test "GRIO_JUDGE_CMD takes precedence over WORKSHOP_JUDGE_CMD", %{dir: dir} do
+    grio_cmd =
+      json_judge(
+        dir,
+        "grio_judge.exs",
+        ~s|{"verdict":"pass","confidence":0.95,"reason":"grio","model":"google/judge-x"}|
+      )
+
+    legacy_cmd =
+      json_judge(
+        dir,
+        "legacy_judge.exs",
+        ~s|{"verdict":"fail","confidence":0.95,"reason":"legacy","model":"google/judge-x"}|
+      )
+
+    System.put_env("GRIO_JUDGE_CMD", grio_cmd)
+    System.put_env("WORKSHOP_JUDGE_CMD", legacy_cmd)
+
+    try do
+      result = Judge.judge(%{"packet" => "design"}, author_model: @author)
+      assert result.verdict == :pass
+      assert result.reason == "grio"
+    after
+      System.delete_env("GRIO_JUDGE_CMD")
+      System.delete_env("WORKSHOP_JUDGE_CMD")
+    end
+  end
+
+  test "calibration_mode/1 and judge_with_calibration/2 fail closed to advisory", %{dir: dir} do
+    pass_cmd =
+      json_judge(
+        dir,
+        "cal_pass.exs",
+        ~s|{"verdict":"pass","confidence":0.95,"reason":"ok","model":"google/judge-x"}|
+      )
+
+    valid_cal = %{
+      "schema_version" => "judge_calibration/1",
+      "gating_eligible" => true,
+      "judge_under_classification" => 0,
+      "human_signed_off" => true,
+      "verdict" => "PASS"
+    }
+
+    assert {:gating, ^valid_cal} = Judge.calibration_mode(valid_cal)
+    assert {:advisory, _} = Judge.calibration_mode(nil)
+
+    assert {:advisory, _} =
+             Judge.calibration_mode(Map.put(valid_cal, "judge_under_classification", 1))
+
+    assert {:advisory, _} = Judge.calibration_mode(Map.put(valid_cal, "human_signed_off", false))
+    assert {:advisory, _} = Judge.calibration_mode(Map.put(valid_cal, "gating_eligible", false))
+    assert {:advisory, _} = Judge.calibration_mode(Map.put(valid_cal, "verdict", "FAIL"))
+
+    adv_res =
+      Judge.judge_with_calibration(%{"packet" => "p"},
+        command: pass_cmd,
+        author_model: @author,
+        calibration: Map.put(valid_cal, "human_signed_off", false)
+      )
+
+    assert adv_res.verdict == :pass
+    assert adv_res.mode == :advisory
+    assert adv_res.gating_allowed == false
+
+    gating_res =
+      Judge.judge_with_calibration(%{"packet" => "p"},
+        command: pass_cmd,
+        author_model: @author,
+        calibration: valid_cal
+      )
+
+    assert gating_res.verdict == :pass
+    assert gating_res.mode == :gating
+    assert gating_res.gating_allowed == true
+  end
 end
