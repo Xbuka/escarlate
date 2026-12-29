@@ -1,5 +1,5 @@
 defmodule Hugo.ProviderTest do
-  use ExUnit.Case, async: true
+  use ExUnit.Case, async: false
 
   describe "Hugo.Provider" do
     # SPEC-H73:AC-1 — pure functions, no network
