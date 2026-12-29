@@ -1,0 +1,23 @@
+schema_version: task/1
+id: ESC-T-007-02
+spec: ESC-S-007
+milestone: ESC-M-V0.3
+repo: escarlate
+title: Implement Grio.Tasks.RetryLoop (3-attempt escalating feedback, TRACEPARENT & L4 hard-off)
+objective: Add real 3-attempt escalating retry loop injecting structured prior diagnostics, preserving W3C traceparent, auto-opening needs-owner escalations, and enforcing L4 hard-off.
+executor_hint: grio
+acs:
+  - AC-1
+anchors:
+  - path: projects/grio/lib/grio/tasks/retry_loop.ex
+    symbol: Grio.Tasks.RetryLoop
+    kind: module
+touch:
+  - projects/grio/lib/grio/tasks/retry_loop.ex
+  - projects/grio/test/grio/tasks/retry_loop_test.exs
+tests_frozen: []
+verify_commands:
+  - mise run grio:check-nospace
+done_when: RetryLoopTest passes escalating feedback, exhaustion escalation, approval gate, and L4 hard-off checks.
+max_diff_lines: 650
+updated: "2026-12-29"

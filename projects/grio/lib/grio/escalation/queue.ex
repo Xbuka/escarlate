@@ -14,11 +14,12 @@ defmodule Grio.Escalation.Queue do
   """
 
   alias Grio.State.EventLog
+  alias Grio.Escalation.NeedsOwner
   alias Grio.Escalation.Packet
 
   @max_open 5
 
-  @type escalation_state :: :open | :answered_resume | :answered_close
+  @type escalation_state :: :open | :answered_resume | :answered_close | :blocked
   @type escalation_record :: %{
           escalation_id: String.t(),
           task_id: String.t(),
@@ -34,12 +35,12 @@ defmodule Grio.Escalation.Queue do
       Enum.filter(events, fn e -> e.type == "escalation.opened" end)
       |> Enum.map(& &1.payload)
 
-    answered_ids =
-      Enum.filter(events, fn e -> e.type == "escalation.answered" end)
+    closed_ids =
+      Enum.filter(events, fn e -> e.type in ["escalation.answered", "escalation.blocked"] end)
       |> Enum.map(&Map.get(&1.payload, "escalation_id"))
       |> MapSet.new()
 
-    Enum.count(opened, fn p -> not MapSet.member?(answered_ids, Map.get(p, "escalation_id")) end)
+    Enum.count(opened, fn p -> not MapSet.member?(closed_ids, Map.get(p, "escalation_id")) end)
   end
 
   @spec dispatch_allowed?([map()]) :: boolean()
@@ -220,20 +221,100 @@ defmodule Grio.Escalation.Queue do
     end
   end
 
+  @doc "Opens a canonical `escalation_packet/1` with label `needs-owner` and 7-day block rule."
+  @spec open_needs_owner(atom() | pid(), String.t(), map(), map(), keyword()) ::
+          {:ok, String.t(), NeedsOwner.packet()} | {:error, term()}
+  def open_needs_owner(event_log_name, task_id, packet_params, meta \\ %{}, opts \\ []) do
+    escalation_id = generate_escalation_id()
+    now = clock_now(opts)
+
+    params =
+      packet_params
+      |> Map.put(:escalation_id, escalation_id)
+      |> Map.put(:task_id, task_id)
+
+    with {:ok, packet} <- NeedsOwner.new(params, now),
+         {:ok, _event} <-
+           EventLog.append(
+             "escalation:" <> escalation_id,
+             0,
+             "escalation.opened",
+             %{escalation_id: escalation_id, task_id: task_id, packet: packet},
+             meta,
+             event_log_name
+           ) do
+      {:ok, escalation_id, packet}
+    end
+  end
+
+  @doc "Transitions an unanswered `needs-owner` escalation to `blocked` after 7 days."
+  @spec enforce_block_rule(atom() | pid(), String.t(), map(), keyword()) ::
+          {:ok, :open} | {:ok, :blocked, NeedsOwner.packet()} | {:error, term()}
+  def enforce_block_rule(event_log_name, escalation_id, meta \\ %{}, opts \\ []) do
+    stream_id = "escalation:" <> escalation_id
+    now = clock_now(opts)
+
+    with {:ok, events} <- EventLog.read_stream(stream_id, event_log_name) do
+      opened_event = Enum.find(events, &(&1.type == "escalation.opened"))
+      closed? = Enum.any?(events, &(&1.type in ["escalation.answered", "escalation.blocked"]))
+
+      cond do
+        is_nil(opened_event) ->
+          {:error, :not_found}
+
+        closed? ->
+          {:error, :not_open}
+
+        true ->
+          packet = Map.get(opened_event.payload, "packet")
+          task_id = Map.get(opened_event.payload, "task_id")
+
+          case NeedsOwner.mark_blocked(packet, now) do
+            {:error, :not_due} ->
+              {:ok, :open}
+
+            {:ok, blocked_packet} ->
+              block_payload = %{
+                "escalation_id" => escalation_id,
+                "task_id" => task_id,
+                "blocked_at" => blocked_packet["blocked_at"],
+                "packet" => blocked_packet
+              }
+
+              with {:ok, _} <-
+                     EventLog.append(
+                       stream_id,
+                       length(events),
+                       "escalation.blocked",
+                       block_payload,
+                       meta,
+                       event_log_name
+                     ) do
+                append_task_blocked(event_log_name, task_id, escalation_id, blocked_packet, meta)
+                {:ok, :blocked, blocked_packet}
+              end
+
+            {:error, reason} ->
+              {:error, reason}
+          end
+      end
+    end
+  end
+
   @spec get_open_escalations([map()]) :: [escalation_record()]
   def get_open_escalations(events) do
     opened_events =
       Enum.filter(events, fn e -> e.type == "escalation.opened" end)
 
-    answered_ids =
-      Enum.filter(events, fn e -> e.type == "escalation.answered" end)
+    closed_ids =
+      Enum.filter(events, fn e -> e.type in ["escalation.answered", "escalation.blocked"] end)
       |> Enum.map(&Map.get(&1.payload, "escalation_id"))
       |> MapSet.new()
 
     Enum.flat_map(opened_events, fn e ->
       escalation_id = Map.get(e.payload, "escalation_id")
 
-      if MapSet.member?(answered_ids, escalation_id) do
+      if MapSet.member?(closed_ids, escalation_id) do
         []
       else
         [
@@ -261,22 +342,51 @@ defmodule Grio.Escalation.Queue do
     if stream_events == [] do
       {:error, :not_found}
     else
-      answered_event = Enum.find(stream_events, fn e -> e.type == "escalation.answered" end)
+      cond do
+        Enum.any?(stream_events, &(&1.type == "escalation.blocked")) ->
+          {:ok, :blocked}
 
-      case answered_event do
-        nil ->
-          {:ok, :open}
-
-        event ->
-          answer = Map.get(event.payload, "answer")
-
-          case answer do
+        answered_event = Enum.find(stream_events, &(&1.type == "escalation.answered")) ->
+          case Map.get(answered_event.payload, "answer") do
             "resume" -> {:ok, :answered_resume}
             "close" -> {:ok, :answered_close}
-            # Should not happen, but handle gracefully
             _ -> {:ok, :open}
           end
+
+        true ->
+          {:ok, :open}
       end
+    end
+  end
+
+  defp append_task_blocked(event_log_name, task_id, escalation_id, blocked_packet, meta) do
+    task_stream = "task:" <> task_id
+
+    case EventLog.read_stream(task_stream, event_log_name) do
+      {:ok, task_events} ->
+        EventLog.append(
+          task_stream,
+          length(task_events),
+          "task.blocked",
+          %{
+            "task_id" => task_id,
+            "escalation_id" => escalation_id,
+            "reason" => "needs_owner_7d_timeout",
+            "blocked_at" => blocked_packet["blocked_at"]
+          },
+          meta,
+          event_log_name
+        )
+
+      {:error, _} ->
+        :ok
+    end
+  end
+
+  defp clock_now(opts) do
+    case Keyword.get(opts, :clock) do
+      nil -> DateTime.utc_now()
+      fun when is_function(fun, 0) -> fun.()
     end
   end
 

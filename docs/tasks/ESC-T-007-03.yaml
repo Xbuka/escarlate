@@ -1,0 +1,31 @@
+schema_version: task/1
+id: ESC-T-007-03
+spec: ESC-S-007
+milestone: ESC-M-V0.3
+repo: escarlate
+title: Add Grio.Evidence.RunRecord, Judge calibration gating guard & Server RPC hooks
+objective: Implement canonical run_record/1 emitter/validator, add GRIO_JUDGE_CMD and fail-closed calibration_mode/1 to Judge, expose escalation.check_block and judge.calibration_mode on Server, and verify via tests.
+executor_hint: grio
+acs:
+  - AC-3
+  - AC-4
+anchors:
+  - path: projects/grio/lib/grio/evidence/run_record.ex
+    symbol: Grio.Evidence.RunRecord
+    kind: module
+  - path: projects/grio/lib/grio/pipeline/judge.ex
+    symbol: Grio.Pipeline.Judge
+    kind: module
+touch:
+  - projects/grio/lib/grio/evidence/run_record.ex
+  - projects/grio/lib/grio/pipeline/judge.ex
+  - projects/grio/lib/grio/server.ex
+  - projects/grio/test/grio/evidence/run_record_test.exs
+  - projects/grio/test/grio/pipeline/judge_test.exs
+tests_frozen: []
+verify_commands:
+  - mise run grio:check-nospace
+  - mise x gitleaks@8.28.0 -- gitleaks detect --no-git --source . --config .gitleaks.toml --no-banner --redact
+done_when: RunRecordTest and JudgeTest pass, payloads validate against run_record.schema.json, and gitleaks reports zero leaks.
+max_diff_lines: 650
+updated: "2026-12-29"

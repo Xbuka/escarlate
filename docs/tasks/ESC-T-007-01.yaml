@@ -1,0 +1,34 @@
+schema_version: task/1
+id: ESC-T-007-01
+spec: ESC-S-007
+milestone: ESC-M-V0.3
+repo: escarlate
+title: Implement Grio.Escalation.NeedsOwner and 7-day block rule in Queue & Projection
+objective: Add canonical escalation_packet/1 domain module, extend Queue with open_needs_owner and enforce_block_rule, update Projection for task.blocked, and verify via NeedsOwnerTest.
+executor_hint: grio
+acs:
+  - AC-2
+anchors:
+  - path: projects/grio/lib/grio/escalation/needs_owner.ex
+    symbol: Grio.Escalation.NeedsOwner
+    kind: module
+  - path: projects/grio/lib/grio/escalation/queue.ex
+    symbol: Grio.Escalation.Queue
+    kind: module
+touch:
+  - docs/milestones/v0.3.yaml
+  - docs/specs/ESC-S-007-retry-loop-needs-owner-judge-run-record.yaml
+  - docs/tasks/ESC-T-007-01.yaml
+  - docs/tasks/ESC-T-007-02.yaml
+  - docs/tasks/ESC-T-007-03.yaml
+  - projects/grio/AGENTS.md
+  - projects/grio/lib/grio/escalation/needs_owner.ex
+  - projects/grio/lib/grio/escalation/queue.ex
+  - projects/grio/lib/grio/state/projection.ex
+  - projects/grio/test/grio/escalation/needs_owner_test.exs
+tests_frozen: []
+verify_commands:
+  - mise run grio:check-nospace
+done_when: NeedsOwnerTest passes and all 4 packet states validate against lago escalation_packet.schema.json.
+max_diff_lines: 700
+updated: "2026-12-29"

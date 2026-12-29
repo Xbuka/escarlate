@@ -1,0 +1,73 @@
+schema_version: spec/1
+id: ESC-S-007
+repo: escarlate
+app: grio
+milestone: ESC-M-V0.3
+title: Real 3-Attempt Escalating Retry Loop, Async needs-owner (7-Day Block), Measured Judge & run_record/1
+why: Close the autonomous ADLC control loop with escalating structured retry diagnostics, canonical needs-owner escalation enforcing the 7-day unanswered block rule, fail-closed calibrated Judge gating, and canonical run_record/1 cost trails.
+delivery: verified
+risk_class: medium
+owner_only: false
+depends_on:
+  - ESC-S-005
+  - ESC-S-006
+in_scope:
+  - Add pure Sans-IO Grio.Escalation.NeedsOwner conforming strictly to escalation_packet/1 (label needs-owner, block_after_days 7)
+  - Extend Grio.Escalation.Queue and Grio.State.Projection with open_needs_owner and enforce_block_rule (7-day unanswered block)
+  - Add Grio.Tasks.RetryLoop running up to 3 escalating attempts (unit/lint, integration/ratchet, e2e/contract) with structured feedback, W3C traceparent, auto-escalation, and L4 hard-off
+  - Add Grio.Evidence.RunRecord conforming strictly to run_record/1 with retry lineage and zero-cost capoeira support
+  - Extend Grio.Pipeline.Judge with GRIO_JUDGE_CMD and fail-closed calibration_mode/1 gating guard
+  - Expose escalation.check_block and judge.calibration_mode RPCs on Grio.Server
+out_of_scope:
+  - Executing the live end-to-end autonomous ADLC PR cycle (Wave 4 EC-1)
+  - Enabling L4 unsupervised production merges (hard-off)
+  - Modifying apps/hugo
+anchors:
+  - path: projects/grio/lib/grio/escalation/needs_owner.ex
+    symbol: Grio.Escalation.NeedsOwner
+    kind: module
+  - path: projects/grio/lib/grio/tasks/retry_loop.ex
+    symbol: Grio.Tasks.RetryLoop
+    kind: module
+  - path: projects/grio/lib/grio/evidence/run_record.ex
+    symbol: Grio.Evidence.RunRecord
+    kind: module
+  - path: projects/grio/lib/grio/pipeline/judge.ex
+    symbol: Grio.Pipeline.Judge
+    kind: module
+verify_layers:
+  - unit
+  - contract
+  - integration
+  - schema
+  - security
+acs:
+  - id: AC-1
+    layer: integration
+    statement: Grio.Tasks.RetryLoop runs up to 3 escalating attempts (unit/lint, integration/ratchet, e2e/contract), injects prior diagnostics, preserves one W3C traceparent, opens needs-owner on exhaustion or unapproved high/critical risk, and rejects L4 hard-off
+    oracle: RetryLoopTest passes all scenarios against SQLite WAL EventLog
+    recipe: mise run grio:check-nospace
+    threshold: "100% pass"
+  - id: AC-2
+    layer: unit
+    statement: Grio.Escalation.NeedsOwner and Queue.enforce_block_rule enforce label needs-owner, block_after_days 7, Projection blocked transition, and Draft 2020-12 escalation_packet/1 validation
+    oracle: NeedsOwnerTest and mechanical JSON Schema cross-check exit 0
+    recipe: mise run grio:check-nospace
+    threshold: "100% pass"
+  - id: AC-3
+    layer: unit
+    statement: Grio.Evidence.RunRecord builds and validates canonical run_record/1 payloads including zero-cost capoeira runs and parent_record_id lineage
+    oracle: RunRecordTest and mechanical JSON Schema cross-check exit 0
+    recipe: mise run grio:check-nospace
+    threshold: "100% pass"
+  - id: AC-4
+    layer: contract
+    statement: Grio.Pipeline.Judge prefers GRIO_JUDGE_CMD over WORKSHOP_JUDGE_CMD and stays advisory unless judge_under_classification == 0, human_signed_off == true, and gating_eligible == true
+    oracle: JudgeTest and gitleaks exit 0
+    recipe: mise x gitleaks@8.28.0 -- gitleaks detect --no-git --source . --config .gitleaks.toml --no-banner --redact
+    threshold: "0 leaks, 100% pass"
+tasks:
+  - ESC-T-007-01
+  - ESC-T-007-02
+  - ESC-T-007-03
+updated: "2026-12-29"
