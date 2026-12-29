@@ -183,8 +183,17 @@ defmodule Grio.Lease.Adapters.GhAdapter do
   defp active_claims(data, now) do
     data
     |> parse_marker_leases()
-    |> Enum.filter(fn lease ->
-      lease["state"] == "claimed" and not Contract.expired?(lease, now)
+    |> Enum.reduce([], fn lease, acc ->
+      case lease["state"] do
+        "claimed" ->
+          if Contract.expired?(lease, now), do: acc, else: acc ++ [lease]
+
+        state when state in ["released", "expired", "blocked"] ->
+          []
+
+        _ ->
+          acc
+      end
     end)
   end
 
