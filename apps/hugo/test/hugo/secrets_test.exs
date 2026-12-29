@@ -218,8 +218,8 @@ defmodule Hugo.SecretsTest do
       System.put_env("OPENAI_API_KEY", "not-a-real-key")
 
       try do
-        with_local_env("http://localhost:11434/v1/", fn ->
-          assert {:ok, %{key: "local", base_url: "http://localhost:11434/v1"}} =
+        with_local_env("http://localhost:8011/v1/", fn ->
+          assert {:ok, %{key: "local", base_url: "http://localhost:8011/v1"}} =
                    Hugo.Secrets.resolve("local")
         end)
       after
@@ -243,6 +243,93 @@ defmodule Hugo.SecretsTest do
         with_local_env(url, fn ->
           assert {:error, {:local_base_url_not_loopback, ^url}} = Hugo.Secrets.resolve("local")
         end)
+      end
+    end
+  end
+
+  defp with_capoeira_env(hugo_url, capoeira_url, fun) do
+    saved_hugo = System.get_env("HUGO_CAPOEIRA_BASE_URL")
+    saved_cap = System.get_env("CAPOEIRA_BASE_URL")
+    put_or_delete("HUGO_CAPOEIRA_BASE_URL", hugo_url)
+    put_or_delete("CAPOEIRA_BASE_URL", capoeira_url)
+
+    try do
+      fun.()
+    after
+      put_or_delete("HUGO_CAPOEIRA_BASE_URL", saved_hugo)
+      put_or_delete("CAPOEIRA_BASE_URL", saved_cap)
+    end
+  end
+
+  describe "capoeira provider" do
+    test "defaults to loopback port 8011 with nil key and zero marginal cost" do
+      with_capoeira_env(nil, nil, fn ->
+        assert {:ok,
+                %{
+                  key: nil,
+                  base_url: "http://127.0.0.1:8011/v1",
+                  model: "qwen4-35b-a3b",
+                  provider: "capoeira",
+                  marginal_cost_usd: +0.0
+                }} = Hugo.Secrets.resolve_model("capoeira/qwen4-35b-a3b")
+      end)
+    end
+
+    test "prefers HUGO_CAPOEIRA_BASE_URL over CAPOEIRA_BASE_URL and ignores API keys" do
+      env = capture_env()
+      System.put_env("OPENAI_API_KEY", "sk-should-not-be-read")
+
+      try do
+        with_capoeira_env("http://localhost:8011/v1/", "http://127.0.0.1:9999/v1", fn ->
+          assert {:ok, %{key: nil, base_url: "http://localhost:8011/v1", provider: "capoeira"}} =
+                   Hugo.Secrets.resolve("capoeira")
+        end)
+
+        with_capoeira_env(nil, "http://127.0.0.1:8012/v1/", fn ->
+          assert {:ok, %{key: nil, base_url: "http://127.0.0.1:8012/v1", provider: "capoeira"}} =
+                   Hugo.Secrets.resolve("capoeira")
+        end)
+      after
+        restore_env(env)
+      end
+    end
+
+    test "refuses non-loopback capoeira URLs fail-closed" do
+      for url <- [
+            "http://192.0.2.10:8011/v1",
+            "https://127.0.0.1:8011/v1",
+            "http://user@127.0.0.1:8011/v1",
+            "http://example.com/v1"
+          ] do
+        with_capoeira_env(url, nil, fn ->
+          assert {:error, {:local_base_url_not_loopback, ^url}} =
+                   Hugo.Secrets.resolve("capoeira")
+        end)
+      end
+    end
+
+    test "bearer_header handles nil and empty keys safely" do
+      assert Hugo.Secrets.bearer_header(nil) == ""
+      assert Hugo.Secrets.bearer_header("") == ""
+      assert Hugo.Secrets.bearer_header("tok-123") == "Authorization: Bearer tok-123"
+    end
+  end
+
+  describe "openai frontier provider" do
+    test "resolves openai model prefix with key from env" do
+      env = capture_env()
+      System.put_env("OPENAI_API_KEY", "sk-openai-test-123456")
+
+      try do
+        assert {:ok,
+                %{
+                  key: "sk-openai-test-123456",
+                  base_url: "https://api.openai.com/v1",
+                  model: "gpt-4o-mini",
+                  provider: "openai"
+                }} = Hugo.Secrets.resolve_model("openai/gpt-4o-mini")
+      after
+        restore_env(env)
       end
     end
   end

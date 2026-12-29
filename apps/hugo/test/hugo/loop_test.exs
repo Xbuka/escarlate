@@ -291,5 +291,128 @@ defmodule Hugo.LoopTest do
                  max_steps: 3
                )
     end
+
+    test "run/4 forwards tools, preserves tool_calls ordering, injects tool_executor and propagates traceparent" do
+      parent = self()
+      tp = "00-1234567890abcdef1234567890abcdef-1234567890abcdef-01"
+
+      tools = [
+        %{
+          "type" => "function",
+          "function" => %{
+            "name" => "echo",
+            "description" => "Echo text",
+            "parameters" => %{"type" => "object"}
+          }
+        }
+      ]
+
+      Process.put(:esc_s05_step, 0)
+
+      fake_http = fn body, meta ->
+        step = Process.get(:esc_s05_step)
+        Process.put(:esc_s05_step, step + 1)
+        send(parent, {:req, step, body, meta})
+
+        if step == 0 do
+          %{
+            "choices" => [
+              %{
+                "message" => %{
+                  "role" => "assistant",
+                  "content" => nil,
+                  "tool_calls" => [
+                    %{
+                      "id" => "call_echo_1",
+                      "type" => "function",
+                      "function" => %{
+                        "name" => "echo",
+                        "arguments" => ~s({"msg":"hello"})
+                      }
+                    }
+                  ]
+                }
+              }
+            ],
+            "usage" => %{"prompt_tokens" => 4, "completion_tokens" => 3, "total_tokens" => 7}
+          }
+        else
+          %{
+            "choices" => [%{"message" => %{"role" => "assistant", "content" => "Echoed hello"}}],
+            "usage" => %{"prompt_tokens" => 6, "completion_tokens" => 2, "total_tokens" => 8}
+          }
+        end
+      end
+
+      executor = fn "echo", %{"msg" => msg}, _ctx ->
+        {:ok, %{"echoed" => msg}}
+      end
+
+      observe = fn event ->
+        send(parent, {:obs, event})
+        :ok
+      end
+
+      assert {:ok, "Echoed hello", 2, ["echo"], new_messages, %{total_tokens: 15}} =
+               Hugo.Loop.run(@msgs, tools, @ctx,
+                 model: "capoeira/qwen4-35b-a3b",
+                 http: fake_http,
+                 tool_executor: executor,
+                 observe: observe,
+                 traceparent: tp,
+                 max_steps: 4
+               )
+
+      assert_receive {:req, 0, body0, meta0}, 1000
+      assert body0["tools"] == tools
+      assert meta0.traceparent == tp
+
+      assert_receive {:req, 1, body1, meta1}, 1000
+      assert meta1.traceparent == tp
+
+      assert Enum.any?(
+               body1["messages"],
+               &(&1["role"] == "assistant" and is_list(&1["tool_calls"]))
+             )
+
+      roles = Enum.map(new_messages, & &1["role"])
+      assert roles == ["system", "user", "assistant", "tool", "assistant"]
+
+      tool_msg = Enum.at(new_messages, 3)
+      assert tool_msg["tool_call_id"] == "call_echo_1"
+      assert JSON.decode!(tool_msg["content"]) == %{"echoed" => "hello"}
+
+      assert_receive {:obs, %{name: :model_call, traceparent: ^tp}}, 1000
+      assert_receive {:obs, %{name: :tool_call, tool_name: "echo", traceparent: ^tp}}, 1000
+      assert_receive {:obs, %{name: :final_answer, traceparent: ^tp}}, 1000
+    end
+
+    test "run/4 omits tools on near-limit nudge" do
+      parent = self()
+
+      tools = [
+        %{"type" => "function", "function" => %{"name" => "noop", "parameters" => %{}}}
+      ]
+
+      Process.put(:esc_s05_nudge, 0)
+
+      fake_http = fn body ->
+        n = Process.get(:esc_s05_nudge)
+        Process.put(:esc_s05_nudge, n + 1)
+        send(parent, {:nudge_req, n, Map.has_key?(body, "tools")})
+
+        if n == 0 do
+          reply(tool_call())
+        else
+          reply(%{"role" => "assistant", "content" => "done"})
+        end
+      end
+
+      assert {:ok, "done", 2, ["terminal"], _msgs, _usage} =
+               Hugo.Loop.run(@msgs, tools, @ctx, http: fake_http, max_steps: 4)
+
+      assert_receive {:nudge_req, 0, true}, 1000
+      assert_receive {:nudge_req, 1, false}, 1000
+    end
   end
 end

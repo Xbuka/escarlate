@@ -5,9 +5,11 @@ defmodule Hugo.Provider do
   The HTTP boundary is injected via `opts[:http]` so tests can provide a fake
   function and never hit the network. All public functions have `@spec`.
 
-  Event observability: every model call emits an event map through an injected
-  `:observe` callback (default no-op). T08 attaches its sink to this callback.
-  The event map carries name, status, trace/span IDs and allowlisted attributes.
+  Keyless loopback providers (such as `capoeira` on loopback port 8011) omit
+  the `authorization` HTTP header instead of sending a blank or `nil` token.
+
+  W3C `traceparent` / `tracestate` headers are propagated across HTTP calls and
+  included in every redacted event sent to the injected `:observe` callback.
   """
 
   @type request :: map()
@@ -18,9 +20,11 @@ defmodule Hugo.Provider do
           total_tokens: non_neg_integer()
         }
 
+  @default_model "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free"
+
   @doc """
-  Emits a structured event map for a model call. The default no-op callback
-  is `@observe/0`. T08 replaces this with its sink.
+  Emits a structured event map for a model call. Default no-op kept for
+  backward compatibility; callers inject `:observe` via `opts`.
   """
   @spec emit_event(map()) :: :ok
   def emit_event(_event), do: :ok
@@ -28,130 +32,209 @@ defmodule Hugo.Provider do
   @doc """
   Sends a chat-completions request to an OpenAI-compatible model.
 
+  `request` may contain `:messages`, `:tools`, `:model`, `:traceparent`, `:tracestate`.
   `opts` may contain:
-    * `:messages` — list of message maps (required)
-    * `:tools` — optional tool definitions
-    * `:model` — model name (default: "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free")
-    * `:http` — injected boundary function that sends the HTTP request;
-      signature: `fn body_map -> {:ok, response_map} | {:error, string} end`
-    * `:observe` — override the default observe callback
-
-  Returns `{:ok, response, usage}` or `{:error, reason}`.
-
-  The HTTP function is called with the request body and must return a response
-  map with the OpenAI chat-completions shape, or `{:error, reason}`.
+    * `:model` — model name (default: `#{@default_model}`)
+    * `:http` — injected HTTP boundary function (1-arity `fn body -> ... end`
+      or 2-arity `fn body, meta -> ... end`)
+    * `:observe` — callback receiving redacted allowlisted event maps
+    * `:traceparent` — W3C traceparent header value
+    * `:tracestate` — optional W3C tracestate header value
   """
   @spec chat_completion(request(), keyword()) :: {:ok, response(), usage()} | {:error, String.t()}
   def chat_completion(%{messages: _messages} = request, opts \\ []) do
     model =
       Map.get(request, :model) ||
-        Keyword.get(opts, :model, "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free")
+        Keyword.get(opts, :model, @default_model)
 
     tools = Map.get(request, :tools, [])
     http = Keyword.get(opts, :http)
-    _observe = Keyword.get(opts, :observe, fn _event -> :ok end)
+    observe = Keyword.get(opts, :observe, fn _event -> :ok end)
+
+    raw_tp =
+      Keyword.get(opts, :traceparent) ||
+        Map.get(request, :traceparent) ||
+        System.get_env("TRACEPARENT")
+
+    {traceparent, trace_id} = Hugo.Trace.ensure_traceparent(raw_tp)
+
+    tracestate =
+      Keyword.get(opts, :tracestate) ||
+        Map.get(request, :tracestate) ||
+        System.get_env("TRACESTATE")
+
+    ctx = %{
+      traceparent: traceparent,
+      trace_id: trace_id,
+      tracestate: tracestate,
+      observe: observe
+    }
 
     case Hugo.Secrets.resolve_model(model) do
-      {:ok, %{key: key, base_url: base_url, model: api_model}} ->
-        run(key, base_url, api_model, model, request, tools, http)
+      {:ok, %{key: key, base_url: base_url, model: api_model} = resolved} ->
+        provider = Map.get(resolved, :provider)
+        run(key, base_url, api_model, provider, model, request, tools, http, ctx)
 
       {:error, {:unsupported_provider, name}} ->
-        {:error, "unsupported provider \"#{name}\": no base URL configured; no request made"}
+        reason = "unsupported provider \"#{name}\": no base URL configured; no request made"
+        emit_model_event(ctx, :error, nil, model, %{}, reason)
+        {:error, reason}
 
       {:error, {:local_base_url_not_loopback, url}} ->
-        Hugo.Secrets.local_url_error(url)
+        {:error, reason} = Hugo.Secrets.local_url_error(url)
+        emit_model_event(ctx, :error, nil, model, %{}, reason)
+        {:error, reason}
 
       {:error, :no_key} ->
         case http do
           nil ->
-            Hugo.Secrets.no_key_error(nil)
+            {:error, reason} = Hugo.Secrets.no_key_error(nil)
+            emit_model_event(ctx, :error, nil, model, %{}, reason)
+            {:error, reason}
 
           _http ->
-            {_provider, api_model} = Hugo.Secrets.split_model(model)
-            run(nil, nil, api_model, model, request, tools, http)
+            {provider, api_model} = Hugo.Secrets.split_model(model)
+            run(nil, nil, api_model, provider, model, request, tools, http, ctx)
         end
     end
   end
 
-  defp run(key, base_url, api_model, model, request, tools, http) do
-    http = http || fn body -> send_to_openai(body, key, base_url) end
-
-    body = %{
-      "model" => api_model,
-      "messages" => Map.get(request, :messages, [])
+  defp run(key, base_url, api_model, provider, model, request, tools, http, ctx) do
+    meta = %{
+      traceparent: ctx.traceparent,
+      tracestate: ctx.tracestate,
+      base_url: base_url,
+      provider: provider
     }
 
     body =
-      if tools != [] do
-        body
-        |> Map.put("tools", tools)
-        |> Map.put("tool_choice", "auto")
-      else
-        body
-      end
+      %{
+        "model" => api_model,
+        "messages" => Map.get(request, :messages, [])
+      }
+      |> maybe_put_tools(tools)
 
-    case http.(body) do
+    http_result = invoke_http(http, body, key, base_url, ctx, meta)
+
+    case http_result do
       {:error, reason} ->
-        {:error, Hugo.Secrets.redact(reason, key)}
+        redacted = Hugo.Secrets.redact(reason, key)
+        emit_model_event(ctx, :error, provider, model, %{}, redacted)
+        {:error, redacted}
 
-      http_result ->
+      other ->
         {response, usage} =
-          case http_result do
+          case other do
             {:ok, resp, u} -> {resp, u}
             resp when is_map(resp) -> {resp, usage_from(resp)}
           end
 
-        _ =
-          emit_event(%{
-            :name => :model_call,
-            :status => {:ok, nil},
-            :trace_id => nil,
-            :model => model,
-            :usage => usage,
-            :allowlisted => [:model, :messages, :tools, :tool_choice]
-          })
-
         case response do
           %{"choices" => [%{"message" => msg} | _]} ->
+            emit_model_event(ctx, :ok, provider, model, usage, nil)
             {:ok, msg, usage}
 
           %{"error" => %{"message" => msg}} ->
-            {:error, Hugo.Secrets.redact(msg, key)}
+            redacted = Hugo.Secrets.redact(msg, key)
+            emit_model_event(ctx, :error, provider, model, usage, redacted)
+            {:error, redacted}
 
           _ ->
-            {:error, Hugo.Secrets.redact("unexpected response format: #{inspect(response)}", key)}
+            redacted =
+              Hugo.Secrets.redact("unexpected response format: #{inspect(response)}", key)
+
+            emit_model_event(ctx, :error, provider, model, usage, redacted)
+            {:error, redacted}
         end
     end
   end
 
+  defp invoke_http(nil, body, key, base_url, ctx, _meta) do
+    send_to_openai(body, key, base_url, ctx.traceparent, ctx.tracestate)
+  end
+
+  defp invoke_http(http, body, _key, _base_url, _ctx, meta) when is_function(http, 2) do
+    http.(body, meta)
+  end
+
+  defp invoke_http(http, body, _key, _base_url, _ctx, _meta) when is_function(http, 1) do
+    http.(body)
+  end
+
+  defp maybe_put_tools(body, tools) when is_list(tools) and tools != [] do
+    body
+    |> Map.put("tools", tools)
+    |> Map.put("tool_choice", "auto")
+  end
+
+  defp maybe_put_tools(body, _tools), do: body
+
+  defp emit_model_event(ctx, status, provider, model, usage, error) do
+    event =
+      %{
+        name: :model_call,
+        status: status,
+        trace_id: ctx.trace_id,
+        traceparent: ctx.traceparent,
+        provider: provider,
+        model: model,
+        usage: usage,
+        allowlisted: [:model, :provider, :usage, :trace_id, :traceparent]
+      }
+      |> maybe_put_error(error)
+      |> Hugo.Redaction.redact()
+
+    _ = emit_event(event)
+    safe_observe(ctx.observe, event)
+  end
+
+  defp maybe_put_error(event, nil), do: event
+  defp maybe_put_error(event, error), do: Map.put(event, :error, error)
+
+  defp safe_observe(observe, event) when is_function(observe, 1) do
+    observe.(event)
+    :ok
+  rescue
+    _ -> :ok
+  catch
+    _, _ -> :ok
+  end
+
+  defp safe_observe(_observe, _event), do: :ok
+
   # Injected boundary: default sends a real OpenAI-compatible request with
-  # Erlang :httpc. The API key travels in the request header, never in argv,
-  # and is never echoed in an error. Tests replace this with a fake function,
-  # or inject the :httpc transport itself via the `:cavaco_httpc_fun` process
-  # dictionary key to exercise the real response handling.
+  # Erlang :httpc. API keys travel only in headers (omitted on keyless
+  # loopback). Tests inject `:hugo_httpc_fun` (or legacy `:cavaco_httpc_fun`).
   @doc false
   @spec httpc_transport() :: function()
   def httpc_transport do
-    Process.get(:cavaco_httpc_fun, &:httpc.request/4)
+    Process.get(:hugo_httpc_fun) || Process.get(:cavaco_httpc_fun) || (&:httpc.request/4)
   end
 
-  def send_to_openai(body, key, base_url) do
-    request_httpc(key, base_url, body)
+  @spec send_to_openai(map(), String.t() | nil, String.t(), String.t() | nil, String.t() | nil) ::
+          {:ok, map(), usage()} | {:error, String.t()}
+  def send_to_openai(body, key, base_url, traceparent \\ nil, tracestate \\ nil) do
+    {tp, _tid} = Hugo.Trace.ensure_traceparent(traceparent)
+    request_httpc(key, base_url, body, tp, tracestate)
   end
 
-  defp request_httpc(key, base, body) do
+  defp request_httpc(key, base, body, traceparent, tracestate) do
     url = String.to_charlist(base <> "/chat/completions")
 
-    headers = [
-      {~c"authorization", ~c"Bearer " ++ String.to_charlist(key)},
-      {~c"content-type", ~c"application/json"}
-    ]
+    headers =
+      [
+        {~c"content-type", ~c"application/json"},
+        {~c"traceparent", String.to_charlist(traceparent)}
+      ]
+      |> maybe_add_auth_header(key)
+      |> maybe_add_tracestate_header(tracestate)
 
-    options = [
-      ssl: ssl_options(),
-      timeout: 580_000,
-      connect_timeout: 60_000
-    ]
+    options =
+      [
+        timeout: 580_000,
+        connect_timeout: 60_000
+      ]
+      |> maybe_add_ssl(base)
 
     request = {url, headers, ~c"application/json", JSON.encode!(body)}
 
@@ -167,12 +250,10 @@ defmodule Hugo.Provider do
           end
 
         with {:ok, decoded} when is_map(decoded) <- json_decode(body_text) do
-          cond do
-            status in 200..299 ->
-              {:ok, decoded, usage_from(decoded)}
-
-            true ->
-              {:error, Hugo.Secrets.redact(provider_error(decoded, status), key)}
+          if status in 200..299 do
+            {:ok, decoded, usage_from(decoded)}
+          else
+            {:error, Hugo.Secrets.redact(provider_error(decoded, status), key)}
           end
         else
           _ ->
@@ -184,8 +265,30 @@ defmodule Hugo.Provider do
     end
   end
 
-  # Error message from a decoded non-2xx reply. The provider message is
-  # echoed back with the key redacted, never logged in full.
+  defp maybe_add_auth_header(headers, key) when is_binary(key) and byte_size(key) > 0 do
+    [{~c"authorization", ~c"Bearer " ++ String.to_charlist(key)} | headers]
+  end
+
+  defp maybe_add_auth_header(headers, _key), do: headers
+
+  defp maybe_add_tracestate_header(headers, ts) when is_binary(ts) do
+    trimmed = String.trim(ts)
+
+    if trimmed == "",
+      do: headers,
+      else: headers ++ [{~c"tracestate", String.to_charlist(trimmed)}]
+  end
+
+  defp maybe_add_tracestate_header(headers, _ts), do: headers
+
+  defp maybe_add_ssl(options, base) do
+    if String.starts_with?(base, "https://") do
+      Keyword.put(options, :ssl, ssl_options())
+    else
+      options
+    end
+  end
+
   defp provider_error(decoded, status) do
     msg =
       case decoded do
@@ -208,7 +311,7 @@ defmodule Hugo.Provider do
       :error
   end
 
-  defp usage_from(%{"usage" => usage} = _response) when is_map(usage) do
+  defp usage_from(%{"usage" => usage}) when is_map(usage) do
     %{
       prompt_tokens: Map.get(usage, "prompt_tokens", 0),
       completion_tokens: Map.get(usage, "completion_tokens", 0),
@@ -219,7 +322,7 @@ defmodule Hugo.Provider do
   defp usage_from(_response), do: %{prompt_tokens: 0, completion_tokens: 0, total_tokens: 0}
 
   defp ssl_options do
-    case Application.get_env(:cavaco, :httpc_ssl) do
+    case Application.get_env(:hugo, :httpc_ssl) || Application.get_env(:cavaco, :httpc_ssl) do
       nil ->
         [
           verify: :verify_peer,

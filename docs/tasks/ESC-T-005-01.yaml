@@ -1,0 +1,38 @@
+schema_version: task/1
+id: ESC-T-005-01
+spec: ESC-S-005
+milestone: ESC-M-V0.3
+repo: escarlate
+title: Add capoeira loopback port 8011 secrets, strict W3C traceparent & ADR-003 boundary tests
+objective: Support capoeira zero-cost loopback inference, openai frontier resolution, nil-safe bearer headers, strict W3C traceparent validation, and ADR-003 boundary tests inside apps/hugo.
+executor_hint: grio
+acs:
+  - AC-1
+  - AC-4
+anchors:
+  - path: apps/hugo/lib/hugo/secrets.ex
+    symbol: Hugo.Secrets
+    kind: module
+  - path: apps/hugo/lib/hugo/trace.ex
+    symbol: Hugo.Trace
+    kind: module
+  - path: apps/hugo/test/hugo/boundary_test.exs
+    symbol: Hugo.BoundaryTest
+    kind: test
+touch:
+  - docs/milestones/v0.3.yaml
+  - docs/specs/ESC-S-005-hugo-capoeira-frontier-traceparent.yaml
+  - docs/tasks/ESC-T-005-01.yaml
+  - docs/tasks/ESC-T-005-02.yaml
+  - docs/tasks/ESC-T-005-03.yaml
+  - apps/hugo/lib/hugo/trace.ex
+  - apps/hugo/lib/hugo/secrets.ex
+  - apps/hugo/test/hugo/secrets_test.exs
+  - apps/hugo/test/hugo/boundary_test.exs
+tests_frozen: []
+verify_commands:
+  - mise run hugo:check
+  - mise x gitleaks@8.28.0 -- gitleaks detect --no-git --source . --config .gitleaks.toml --no-banner --redact
+done_when: Hugo.SecretsTest and Hugo.BoundaryTest pass with zero warnings and gitleaks reports zero leaks.
+max_diff_lines: 600
+updated: "2026-12-29"

@@ -1,0 +1,23 @@
+schema_version: task/1
+id: ESC-T-005-02
+spec: ESC-S-005
+milestone: ESC-M-V0.3
+repo: escarlate
+title: Wire keyless loopback HTTP, W3C trace headers & active :observe callback in Hugo.Provider
+objective: Omit Authorization header on keyless loopback requests, propagate traceparent/tracestate headers, support 2-arity HTTP test seam, and invoke redacted :observe callback safely on success and error.
+executor_hint: grio
+acs:
+  - AC-2
+anchors:
+  - path: apps/hugo/lib/hugo/provider.ex
+    symbol: Hugo.Provider
+    kind: module
+touch:
+  - apps/hugo/lib/hugo/provider.ex
+  - apps/hugo/test/hugo/provider_test.exs
+tests_frozen: []
+verify_commands:
+  - mise run hugo:check
+done_when: Hugo.ProviderTest passes all keyless loopback, trace header, and :observe assertions with zero warnings.
+max_diff_lines: 550
+updated: "2026-12-29"
