@@ -71,6 +71,9 @@ defmodule Grio.Evidence.RunRecordTest do
 
     assert {:ok, record} = RunRecord.build(params)
     assert Map.fetch!(record["cost"], "usd") == nil
+
+    omitted = Map.update!(record, "cost", &Map.delete(&1, "usd"))
+    assert {:error, {:missing_cost_keys, ["usd"]}} = RunRecord.validate(omitted)
   end
 
   test "rejects invalid sha, record_id, negative cost, and unknown keys" do
