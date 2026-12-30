@@ -14,6 +14,7 @@
 
 ## Conventions & Guardrails
 - PR-only into `main` with Option A PR Artifacts (`Contract` + mandatory HEAD-pinned `Proof`, `Review`, `Decisions`).
+- The `pr-artifacts` status turns green only when the four exist for HEAD and the review says approve; a `needs-owner` PR also waits for the owner's approval (LAG-ADR-016).
 - Never couple `apps/hugo` to `chapeleira` or `grio`; never add native self-learning or autoresearch inside `hugo`.
 - Never commit `.storage/` SQLite databases or unreviewed secrets; keep exact canary fingerprints in `.gitleaksignore`.
 - **2-mistake rule:** add a line here only after an agent repeats the same mistake twice.
