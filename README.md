@@ -21,3 +21,7 @@ from its own traces.
 ## Status
 
 Work in progress. Vision and naming documented in the agent-harness repo.
+
+## License
+
+Licensed under [Apache-2.0](LICENSE). Redistributions must keep the [NOTICE](NOTICE) credit. `logo.jpg` is not covered.
