@@ -11,6 +11,14 @@ Book 1 of *A Arma Escarlate* by Renata Ventura. Hugo discovers he is a
 wizard and learns magic by making mistakes. The agent learns the same way:
 from its own traces.
 
+## Setup
+
+```bash
+mise install   # installs the pinned tools and the secret-scan Git hook
+```
+
+The secret check is shared by every repo of the org: [how it works](https://github.com/Xbuka/quilombo/blob/main/docs/secrets.md).
+
 ## Apps
 
 - **hugo** — self-learning agent. Starts simple, grows by failing.
