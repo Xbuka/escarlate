@@ -170,7 +170,7 @@ defmodule Grio.Evidence.RunRecord do
       not non_neg_int?(cost["tokens_out"]) ->
         {:error, :invalid_tokens_out}
 
-      not non_neg_num?(cost["usd"]) ->
+      not (is_nil(cost["usd"]) or non_neg_num?(cost["usd"])) ->
         {:error, :invalid_usd}
 
       Map.has_key?(cost, "cached_tokens") and not non_neg_int?(cost["cached_tokens"]) ->
