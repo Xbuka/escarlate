@@ -2,8 +2,14 @@
 # mise task runner.
 
 [tools]
+gitleaks = "8.28.0"
+lefthook = "2.3.3"
 erlang = "29.2"
 elixir = "1.20.5-otp-29"
+
+# `mise install` after cloning also installs the Git hooks.
+[hooks]
+postinstall = "lefthook install"
 
 [tasks."hugo:deps"]
 description = "Fetch Elixir dependencies for hugo app"
@@ -95,3 +101,7 @@ esac
 [tasks.check-all]
 description = "Full check for both apps"
 depends = ["hugo:check", "grio:check"]
+
+[tasks.secret-scan]
+description = "Run the shared secret check on the whole tree"
+run = "lefthook run secret-scan"
