@@ -4,6 +4,7 @@
 - **Role:** Agent Control Plane (`projects/grio`, Elixir/OTP) + minimal open-closed agent runtime (`apps/hugo`, zero self-learning).
 
 ## Commands
+- After cloning, run `mise install` before the first commit: it installs the secret-scan Git hook.
 - Preflight (space-free path check): `mise run preflight`
 - `hugo` full check: `mise run hugo:check` (`format`, `compile --warnings-as-errors`, `test`)
 - `grio` format: `(cd projects/grio && mix format --check-formatted)`
