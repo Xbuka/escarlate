@@ -57,6 +57,25 @@ defmodule Grio.Evidence.RunRecordTest do
     assert decoded["record_id"] == "run-a40f1e74bacf-2"
   end
 
+  test "keeps an unmeasured usd as null for a metered provider" do
+    params = %{
+      repo: "escarlate",
+      sha: @sha,
+      provider: "openrouter",
+      model: "openrouter/some-model",
+      cost: %{tokens_in: 10, tokens_out: 5},
+      acceptance: %{command: "mix test", exit_code: 0},
+      acceptance_output: "ok",
+      verdict: "pass"
+    }
+
+    assert {:ok, record} = RunRecord.build(params)
+    assert Map.fetch!(record["cost"], "usd") == nil
+
+    omitted = Map.update!(record, "cost", &Map.delete(&1, "usd"))
+    assert {:error, {:missing_cost_keys, ["usd"]}} = RunRecord.validate(omitted)
+  end
+
   test "rejects invalid sha, record_id, negative cost, and unknown keys" do
     {:ok, valid} =
       RunRecord.build(%{

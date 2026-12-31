@@ -87,7 +87,7 @@ defmodule Mix.Tasks.Grio.Cycle do
         max_steps: Keyword.get(opts, :max_steps, 12),
         max_attempts: Keyword.get(opts, :max_attempts, 3),
         record_out: Keyword.get(opts, :record_out),
-        usd: Keyword.get(opts, :usd, 0.0),
+        usd: Keyword.get(opts, :usd),
         keep_lease: Keyword.get(opts, :keep_lease, false)
       ]
       |> maybe_put(:adapter, adapter)

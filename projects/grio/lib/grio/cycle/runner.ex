@@ -164,7 +164,7 @@ defmodule Grio.Cycle.Runner do
     final_lease = maybe_release_lease(claimed_lease, lease_opts, opts)
     {provider_raw, _api_model} = Hugo.Secrets.split_model(cfg.model)
     provider = provider_raw || "openrouter"
-    usd = if provider in ["capoeira", "none"], do: 0.0, else: Keyword.get(opts, :usd, 0.0)
+    usd = if provider in ["capoeira", "none"], do: 0.0, else: Keyword.get(opts, :usd)
 
     {verdict, attempt_count, exit_code, acc_cmd, acc_out, judge_summary} =
       case retry_outcome do
